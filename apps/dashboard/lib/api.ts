@@ -30,6 +30,7 @@ export type WorkflowRunStep = Schemas['WorkflowRunStep'];
 export type Review = Schemas['Review'];
 export type ReviewFile = Schemas['ReviewFile'];
 export type ReviewDiff = Schemas['ReviewDiff'];
+export type Usage = Schemas['Usage'];
 export type Library = Schemas['Library'];
 export type Folder = Schemas['Folder'];
 export type MemoryBank = Schemas['MemoryBank'];

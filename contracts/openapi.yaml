@@ -280,6 +280,15 @@ paths:
     post:
       description: Pemilik saja. Mengantrekan lagi task langkah yang gagal, langkah di bawahnya menunggu lagi.
       responses: { '200': { description: Diulang, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowRun' } } } }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/usage:
+    get:
+      description: Rangkuman token per hari (WIB), model, dan mesin.
+      parameters: [{ name: days, in: query, schema: { type: integer, minimum: 1, maximum: 365, default: 30 } }]
+      responses: { '200': { description: Rangkuman, content: { application/json: { schema: { $ref: '#/components/schemas/Usage' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' } }
+    post:
+      description: Token worker saja. Mesin mengirim rangkuman harian dari log lokalnya, dan mengirim ulang hari yang sama aman.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UsagePush' } } } }
+      responses: { '200': { description: Diterima, content: { application/json: { schema: { type: object, additionalProperties: false, required: [days, rows], properties: { days: { type: integer }, rows: { type: integer } } } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' } }
   /api/v1/library:
     get: { responses: { '200': { description: Isi folder bersama, content: { application/json: { schema: { $ref: '#/components/schemas/Library' } } } } } }
   /api/v1/library/skills/{name}:
@@ -403,6 +412,31 @@ components:
         diff: { type: string }
         truncated: { type: boolean }
         binary: { type: boolean }
+    UsageTotals: { type: object, additionalProperties: false, required: [input, output, cache_read, cache_write, requests], properties: { input: { type: number, description: Token masuk di luar cache }, output: { type: number }, cache_read: { type: number }, cache_write: { type: number }, requests: { type: number } } }
+    UsagePush:
+      type: object
+      required: [machine, days]
+      properties:
+        machine: { type: string, maxLength: 60 }
+        days:
+          type: array
+          maxItems: 62
+          items:
+            type: object
+            required: [day, rows]
+            properties:
+              day: { type: string, format: date, description: Hari kalender WIB }
+              rows: { type: array, maxItems: 200, items: { type: object, required: [harness, model, input, output, cache_read, cache_write, requests], properties: { harness: { type: string, enum: [claude, codex] }, model: { type: string }, input: { type: number, description: Token masuk di luar cache }, output: { type: number }, cache_read: { type: number }, cache_write: { type: number }, requests: { type: number } } } }
+    Usage:
+      type: object
+      additionalProperties: false
+      required: [days, totals, by_day, by_model, by_machine]
+      properties:
+        days: { type: integer }
+        totals: { $ref: '#/components/schemas/UsageTotals' }
+        by_day: { type: array, items: { type: object, additionalProperties: false, required: [day, input, output, cache_read, cache_write, requests], properties: { day: { type: string, format: date }, input: { type: number, description: Token masuk di luar cache }, output: { type: number }, cache_read: { type: number }, cache_write: { type: number }, requests: { type: number } } } }
+        by_model: { type: array, items: { type: object, additionalProperties: false, required: [harness, model, input, output, cache_read, cache_write, requests], properties: { harness: { type: string, enum: [claude, codex] }, model: { type: string }, input: { type: number, description: Token masuk di luar cache }, output: { type: number }, cache_read: { type: number }, cache_write: { type: number }, requests: { type: number } } } }
+        by_machine: { type: array, items: { type: object, additionalProperties: false, required: [machine, last_seen, input, output, cache_read, cache_write, requests], properties: { machine: { type: string }, last_seen: { type: string, format: date-time }, input: { type: number, description: Token masuk di luar cache }, output: { type: number }, cache_read: { type: number }, cache_write: { type: number }, requests: { type: number } } } }
     WorkflowStep:
       type: object
       additionalProperties: false

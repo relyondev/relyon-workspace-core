@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createWorktrees } from './worktree.mjs';
 
 const base = process.env.WS_URL ?? 'http://127.0.0.1:4100';
@@ -167,6 +168,18 @@ async function follow(id, job) {
   if (info.Status === 'error') note(id, 'runtime melaporkan error');
   return beat(job.harness, 'idle', null, text);
 }
+
+// Pemakaian token dikirim lewat proses terpisah, supaya membaca log besar tidak menahan task yang sedang jalan.
+// Token dan alamat gateway diwarisi dari environment bridge. USAGE_EVERY_MS=0 mematikannya.
+const usageEvery = Number(process.env.USAGE_EVERY_MS ?? 15 * 60_000);
+let usageOk = true;
+async function sendUsage() {
+  const res = await run(process.execPath, [fileURLToPath(new URL('./usage.mjs', import.meta.url))], 120_000);
+  // Dicatat hanya saat keadaannya berubah, supaya log tidak penuh pesan yang sama.
+  if (res.ok !== usageOk) console.log(res.ok ? 'usage terkirim lagi' : `usage gagal dikirim: ${res.stderr.trim().split('\n').at(-1)?.slice(0, 200)}`);
+  usageOk = res.ok;
+}
+if (usageEvery > 0) { setTimeout(sendUsage, 20_000).unref(); setInterval(sendUsage, usageEvery).unref(); }
 
 let stopping = false;
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { stopping = true; });

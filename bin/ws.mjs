@@ -13,7 +13,9 @@ ws secret push --project <p> --reason "..." --from .env                    usulk
 ws tool run <nama> -- <argumen>        jalankan tool dari Library
 ws library collect                    salin skill dari semua harness ke Library
 ws library link                       pasang skill Library ke semua harness
-Env: WS_URL (default http://localhost:4100), WS_TOKEN, AGENT_WORKSPACE (default ~/workspace)`;
+ws usage push                         kirim rangkuman token Claude dan Codex mesin ini (token peran Worker)
+ws usage show                         lihat rangkumannya tanpa mengirim
+Env: WS_URL (default http://localhost:4100), WS_TOKEN, AGENT_WORKSPACE (default ~/workspace), USAGE_MACHINE (default nama host)`;
 const die = (m) => { console.error(m); process.exit(1); };
 const cut = process.argv.indexOf('--', 2);
 const afterDashes = cut < 0 ? [] : process.argv.slice(cut + 1);
@@ -52,6 +54,15 @@ if (group === 'library') {
       }
       console.log(`${harness}: ${added} skill baru terpasang`);
     }
+  } else die(HELP);
+  process.exit(0);
+}
+if (group === 'usage') {
+  const usage = await import('../services/bridge/usage.mjs');
+  if (action === 'show') console.log(JSON.stringify(usage.scan(), null, 2));
+  else if (action === 'push') {
+    if (!process.env.WS_TOKEN) die('WS_TOKEN belum diisi.');
+    try { console.error(`${await usage.push({ base: process.env.WS_URL ?? 'http://localhost:4100', token: process.env.WS_TOKEN, machine: usage.machineName() })} hari dikirim dari ${usage.machineName()}.`); } catch (err) { die(err.message); }
   } else die(HELP);
   process.exit(0);
 }

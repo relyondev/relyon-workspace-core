@@ -19,6 +19,7 @@ import { createRuntime } from './runtime.js';
 import { createSchedules } from './schedules.js';
 import { AGENTS, STATUSES, createTasks } from './tasks.js';
 import { CONTAINER, createTerminals } from './terminals.js';
+import { USAGE_HARNESSES, createUsage } from './usage.js';
 import { KINDS, createVault } from './vault.js';
 import { MAX_STEPS } from './workflow-graph.js';
 import { createWorkflows } from './workflows.js';
@@ -42,6 +43,7 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
   const memory = createMemory({ baseUrl: (opts.env ?? process.env).HINDSIGHT_URL }, log);
   const schedules = createSchedules(db, tasks, machines, log);
   const workflows = createWorkflows(db, tasks, log);
+  const usage = createUsage(db);
   // Agent dan bridge jalan di machine pertama, jadi review membaca git di sana.
   const reviewExec: Exec = opts.reviewExec ?? (async (command, execOpts) => {
     const m = (await db.query<{ id: string }>('select id from machines order by created_at limit 1')).rows[0];
@@ -433,6 +435,21 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
     if (!step.success) throw new AppError('not_found', 'Langkah tidak ditemukan.');
     return c.json(await workflows.retry(uuid(c), step.data, a.name));
   });
+
+  // Pemakaian token: mesin mengirim rangkuman harian dari log lokalnya. Hanya angka, tanpa isi percakapan.
+  const count = z.number().int().min(0).max(1e13);
+  app.post('/api/v1/usage', async (c) => {
+    await worker(c);
+    const input = await body(c, z.object({
+      machine: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,59}$/, 'nama mesin tidak valid'),
+      days: z.array(z.object({
+        day: z.iso.date(),
+        rows: z.array(z.object({ harness: z.enum(USAGE_HARNESSES), model: z.string().trim().min(1).max(100), input: count, output: count, cache_read: count, cache_write: count, requests: z.number().int().min(0).max(1e8) })).max(200),
+      })).max(62),
+    }));
+    return c.json(await usage.ingest(input.machine, input.days));
+  });
+  app.get('/api/v1/usage', async (c) => { await need(c, 'tasks:read'); return c.json(await usage.summary(query(c, z.object({ days: z.coerce.number().int().min(1).max(365).default(30) })).days)); });
 
   app.get('/api/v1/library', async (c) => { await need(c, 'library:read'); return c.json(await library.list()); });
   app.get('/api/v1/library/skills/:id', async (c) => { await need(c, 'library:read'); return c.json(await library.skill(c.req.param('id'))); });

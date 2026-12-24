@@ -3054,6 +3054,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Rangkuman token per hari (WIB), model, dan mesin. */
+        get: {
+            parameters: {
+                query?: {
+                    days?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rangkuman */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Usage"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** @description Token worker saja. Mesin mengirim rangkuman harian dari log lokalnya, dan mengirim ulang hari yang sama aman. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UsagePush"];
+                };
+            };
+            responses: {
+                /** @description Diterima */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            days: number;
+                            rows: number;
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library": {
         parameters: {
             query?: never;
@@ -3250,6 +3319,71 @@ export interface components {
             diff: string;
             truncated: boolean;
             binary: boolean;
+        };
+        UsageTotals: {
+            /** @description Token masuk di luar cache */
+            input: number;
+            output: number;
+            cache_read: number;
+            cache_write: number;
+            requests: number;
+        };
+        UsagePush: {
+            machine: string;
+            days: {
+                /**
+                 * Format: date
+                 * @description Hari kalender WIB
+                 */
+                day: string;
+                rows: {
+                    /** @enum {string} */
+                    harness: "claude" | "codex";
+                    model: string;
+                    /** @description Token masuk di luar cache */
+                    input: number;
+                    output: number;
+                    cache_read: number;
+                    cache_write: number;
+                    requests: number;
+                }[];
+            }[];
+        };
+        Usage: {
+            days: number;
+            totals: components["schemas"]["UsageTotals"];
+            by_day: {
+                /** Format: date */
+                day: string;
+                /** @description Token masuk di luar cache */
+                input: number;
+                output: number;
+                cache_read: number;
+                cache_write: number;
+                requests: number;
+            }[];
+            by_model: {
+                /** @enum {string} */
+                harness: "claude" | "codex";
+                model: string;
+                /** @description Token masuk di luar cache */
+                input: number;
+                output: number;
+                cache_read: number;
+                cache_write: number;
+                requests: number;
+            }[];
+            by_machine: {
+                machine: string;
+                /** Format: date-time */
+                last_seen: string;
+                /** @description Token masuk di luar cache */
+                input: number;
+                output: number;
+                cache_read: number;
+                cache_write: number;
+                requests: number;
+            }[];
         };
         WorkflowStep: {
             id: string;
