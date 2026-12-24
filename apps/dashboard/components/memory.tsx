@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
+import { FactCard, Source } from './fact';
 import { Empty, ErrorText, Load, Status } from './ui';
-import { api, useAction, useApi, type MemoryBank, type MemoryResult, type MemorySearchResult, type MemoryTag } from '@/lib/api';
+import { api, useAction, useApi, type Fact, type MemoryBank, type MemoryResult, type MemorySearchResult, type MemoryTag } from '@/lib/api';
 import { clock } from '@/lib/format';
 
 const nf = new Intl.NumberFormat('id-ID');
@@ -30,7 +31,8 @@ function Text({ text }: { text: string }) {
   );
 }
 
-function Result({ r }: { r: MemoryResult }) {
+function Result({ r, bank }: { r: MemoryResult; bank: string }) {
+  const [open, setOpen] = useState(false);
   return (
     <li className="p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -40,8 +42,25 @@ function Result({ r }: { r: MemoryResult }) {
       <Text text={r.text} />
       {r.context && <p className="mt-2 text-sm text-soft wrap-any">{r.context}</p>}
       {r.tags.length > 0 && <p className="mt-2 text-sm text-soft wrap-any">{r.tags.join(' · ')}</p>}
-      <p className="mt-1 font-mono text-xs text-soft wrap-any">{r.id}</p>
+      {r.document_id && <p className="mt-1 font-mono text-xs text-soft wrap-any">{r.document_id}</p>}
+      <button type="button" className="mt-1 min-h-9 text-sm text-accent underline underline-offset-4" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Tutup sumber' : 'Lihat sumber'}</button>
+      {open && <Source id={r.id} bank={bank} />}
     </li>
+  );
+}
+
+/** Pencarian kata: seluruh bank, tanpa tag, hasilnya langsung. */
+function Find({ bank }: { bank: MemoryBank }) {
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<{ q: string; results: Fact[] }>();
+  const { busy, error, run } = useAction();
+  const submit = (e: React.FormEvent) => { e.preventDefault(); void run(async () => { const res = await api<{ results: Fact[] }>(`/memory/banks/${encodeURIComponent(bank.id)}/find?q=${encodeURIComponent(q.trim())}`); setFound({ q: q.trim(), ...res }); }); };
+  return (
+    <section className="mt-6">
+      <form onSubmit={submit} className="flex gap-2"><input className="field" aria-label={`Cari kata di ${bank.name}`} placeholder="Cari kata di semua catatan" required minLength={2} maxLength={200} value={q} onChange={(e) => setQ(e.target.value)} /><button className="btn btn-main" disabled={busy || q.trim().length < 2}>{busy ? 'Mencari…' : 'Cari'}</button></form>
+      <ErrorText>{error}</ErrorText>
+      {found && <div className="mt-4"><p role="status" className="mb-3 text-sm text-soft">{found.results.length === 50 ? '50 hasil teratas' : `${found.results.length} hasil`} untuk “{found.q}”.</p>{found.results.length ? <ul className="panel divide-y divide-line">{found.results.map((f) => <li key={f.id} className="p-4"><FactCard fact={f} bank={bank.id} /></li>)}</ul> : <Empty title="Tidak ada yang cocok">Semua kata harus ada di catatannya. Coba lebih sedikit kata, atau cari menurut makna di bawah.</Empty>}</div>}
+    </section>
   );
 }
 
@@ -100,13 +119,13 @@ function Search({ bank }: { bank: MemoryBank }) {
       <ErrorText>{error}</ErrorText>
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn btn-main" disabled={busy || !ready}>{busy ? 'Mencari…' : 'Cari'}</button>
-        {busy && <p role="status" className="text-sm text-soft">Biasanya setengah menit, maksimal 55 detik. Jangan tutup halaman ini.</p>}
+        {busy && <p role="status" className="text-sm text-soft">Biasanya sekitar 12 detik, maksimal 55 detik. Jangan tutup halaman ini.</p>}
         {!busy && picked.length === 0 && <p className="text-sm text-soft">Pilih minimal satu tag dulu.</p>}
       </div>
       {found && (
         <section aria-label="Hasil pencarian">
           <p role="status" className="mb-3">{found.results.length} hasil dalam {(found.took_ms / 1000).toFixed(1)} detik. Tag: {found.tags.join(', ')}.</p>
-          {found.results.length === 0 ? <Empty title="Tidak ada yang cocok">Coba tag lain atau kata yang lebih umum.</Empty> : <ul className="panel divide-y divide-line">{found.results.map((r) => <Result key={r.id} r={r} />)}</ul>}
+          {found.results.length === 0 ? <Empty title="Tidak ada yang cocok">Coba tag lain atau kata yang lebih umum.</Empty> : <ul className="panel divide-y divide-line">{found.results.map((r) => <Result key={r.id} r={r} bank={bank.id} />)}</ul>}
         </section>
       )}
     </form>
@@ -144,7 +163,8 @@ export function MemoryBrowser() {
                 );
               })}
             </ul>
-            {bank && <Search key={bank.id} bank={bank} />}
+            {bank && <Find key={`cari-${bank.id}`} bank={bank} />}
+            {bank && <details className="mt-6"><summary className="min-h-11 cursor-pointer py-2 font-semibold">Cari menurut makna <span className="font-normal text-soft">lebih lambat, sekitar 12 detik</span></summary><Search key={bank.id} bank={bank} /></details>}
           </>
         )}
       </Load>

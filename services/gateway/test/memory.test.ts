@@ -41,6 +41,12 @@ function startFake(): Promise<void> {
     if (fake.redirect) { res.writeHead(302, { location: 'http://127.0.0.1:1/dilarang' }); return res.end(); }
     if (path === '/health') return json(200, { status: 'healthy' });
     if (path === '/v1/default/banks') return json(200, { banks: BANKS, total: BANKS.length, limit: 100, offset: 0 });
+    // Potret bank, sumber, dan potongan dokumen
+    const fact = (id: string, text: string, extra: object = {}) => ({ id, text, fact_type: 'world', state: 'valid', tags: ['projects'], entities: 'Workspace', document_id: `dok/${id}.md`, mentioned_at: null, source_memory_ids: [], ...extra });
+    const FACTS = [fact('a1', 'Backup database Workspace disimpan selama 14 hari'), fact('a2', 'Backup database Workspace disimpan selama 30 hari'), fact('p1', 'Password dapur rumah Mike diganti selama 3 hari', { tags: ['private-context'] }), fact('p2', 'Password dapur rumah Mike diganti selama 9 hari', { tags: ['private-context'] }), fact('o1', 'Kesimpulan', { fact_type: 'observation', document_id: null, source_memory_ids: ['a1', 'a2'] }), fact('x1', 'Sudah tidak berlaku', { state: 'invalidated' })];
+    if (path === '/v1/default/banks/relyon/memories/list') { const o = Number(new URL(url, 'http://x').searchParams.get('offset')); return json(200, { items: FACTS.slice(o, o + 4), total: FACTS.length }); }
+    if (path === '/v1/default/banks/relyon/memories/a1') return json(200, { id: 'a1', chunk_id: 'c2' });
+    if (path === '/v1/default/banks/relyon/documents/dok%2Fa1.md/chunks') return json(200, { items: [{ chunk_id: 'c1', chunk_text: 'lain' }, { chunk_id: 'c2', chunk_text: 'Paragraf asli soal backup' }] });
     const m = /^\/v1\/default\/banks\/([^/]+)\/(stats|tags|memories\/recall)$/.exec(path);
     if (!m) return json(404, { detail: 'tidak ada' });
     const bank = decodeURIComponent(m[1]!);
@@ -245,6 +251,45 @@ describe('API memory', () => {
     expect(row).toMatchObject({ actor: 'mike', target: 'relyon', outcome: 'ok' });
     expect(row.detail).toContain('projects, technical');
     expect(JSON.stringify(log.data)).not.toContain(SECRET_QUERY);
+  });
+
+  it('pencarian kata, sumber, dan graf dibaca dari potret, tanpa menulis ke Hindsight', async () => {
+    const found = (await api('GET', '/memory/banks/relyon/find?q=backup%2014')).data.results;
+    expect(found.map((f: any) => f.id)).toEqual(['a1']);
+    expect((await api('GET', '/memory/banks/relyon/find?q=berlaku')).data.results).toEqual([]);
+    expect((await api('GET', '/memory/banks/relyon/memories/a1/source')).data).toMatchObject({ excerpt: 'Paragraf asli soal backup', from: [] });
+    expect((await api('GET', '/memory/banks/relyon/memories/o1/source')).data).toMatchObject({ excerpt: null, from: [{ id: 'a1' }, { id: 'a2' }] });
+    expect((await api('GET', '/memory/banks/relyon/memories/zz/source')).status).toBe(404);
+    expect((await api('GET', '/memory/banks/relyon/graph')).data.edges).toMatchObject([{ from: 'note:dok/a1.md', to: 'note:dok/a2.md', evidence: [{ memory_id: 'o1' }] }]);
+    expect(seen.every((x) => x.method === 'GET')).toBe(true);
+    // satu potret dipakai bersama: dua halaman daftar, bukan dua kali per permintaan
+    expect(calls(/memories\/list/)).toHaveLength(2);
+  });
+
+  it('drift: agent menilai pasangan yang tidak privat, dan keputusan Mike menang', async () => {
+    await db.query('truncate tasks, drift_verdicts cascade');
+    const D = '/memory/banks/relyon/drift';
+    const first = (await api('GET', D)).data;
+    expect(first.pairs.map((x: any) => [x.key, x.private]).sort()).toEqual([['a1|a2', false], ['p1|p2', true]]);
+    const sent = (await api('POST', `${D}/judge`)).data;
+    expect(sent.check.status).toBe('queued');
+    expect((await api('POST', `${D}/judge`)).status).toBe(409);
+    const token = (await api('POST', '/clients', { body: { name: 'worker', scopes: ['tasks:work'] } })).data.token;
+    const { task } = (await api('POST', '/worker/claim', { token })).data;
+    expect(task.body).toContain('30 hari'); expect(task.body).not.toContain('dapur');
+    await api('POST', `/tasks/${task.id}/report`, { token, body: { status: 'completed', result: '```json\n{"verdicts":[{"n":1,"verdict":"conflict","reason":"Lama simpannya beda."},{"n":9,"verdict":"ok"}]}\n```' } });
+    const by = async (key: string) => (await api('GET', D)).data.pairs.find((x: any) => x.key === key).verdict;
+    expect(await by('a1|a2')).toEqual({ verdict: 'conflict', reason: 'Lama simpannya beda.', by: 'worker' });
+    expect(await by('p1|p2')).toBeNull();
+    expect((await api('POST', `${D}/judge`)).status).toBe(409); // tinggal yang privat
+    await api('POST', `${D}/verdict`, { body: { key: 'a1|a2', verdict: 'ok' } });
+    expect(await by('a1|a2')).toEqual({ verdict: 'ok', reason: '', by: 'mike' });
+    expect((await api('POST', `${D}/verdict`, { body: { key: 'x|y', verdict: 'ok' } })).status).toBe(404);
+  });
+
+  it('graf, drift, dan sumber juga hanya untuk pemilik', async () => {
+    const token = (await api('POST', '/clients', { body: { name: 'baca', scopes: ['tasks:read', 'tasks:write', 'tasks:work'] } })).data.token;
+    for (const [m, x] of [['GET', 'find?q=backup'], ['GET', 'memories/a1/source'], ['GET', 'graph'], ['GET', 'drift'], ['POST', 'drift/judge']] as const) expect((await api(m, `/memory/banks/relyon/${x}`, { token })).status, x).toBe(403);
   });
 
   it('bank yang tidak ada menjadi 404, dan Hindsight yang mati atau belum dihubungkan menjadi 503 yang jelas', async () => {

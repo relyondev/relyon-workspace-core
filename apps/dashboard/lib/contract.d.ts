@@ -1099,6 +1099,285 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/memory/banks/{bank}/find": {
+        parameters: {
+            query: {
+                q: string;
+                tag?: string;
+            };
+            header?: never;
+            path: {
+                bank: string;
+            };
+            cookie?: never;
+        };
+        /** @description Pemilik saja. Pencarian kata di seluruh bank tanpa rerank */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                    tag?: string;
+                };
+                header?: never;
+                path: {
+                    bank: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Hasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            results: components["schemas"]["Fact"][];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memory/banks/{bank}/memories/{id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bank: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Pemilik saja. Potongan dokumen asal atau catatan yang mendasari sebuah observasi */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bank: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FactSource"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memory/banks/{bank}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bank: string;
+            };
+            cookie?: never;
+        };
+        /** @description Pemilik saja. Hubungan antar catatan dengan bukti tiap garis */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bank: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MemoryGraph"];
+                    };
+                };
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memory/banks/{bank}/drift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bank: string;
+            };
+            cookie?: never;
+        };
+        /** @description Pemilik saja. Pasangan catatan yang mungkin bertentangan */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bank: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Drift"];
+                    };
+                };
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memory/banks/{bank}/drift/judge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bank: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Pemilik saja. Meminta agent menilai sampai 20 pasangan yang tidak privat */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bank: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Drift"];
+                    };
+                };
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memory/banks/{bank}/drift/verdict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bank: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bank: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        key: string;
+                        /** @enum {string} */
+                        verdict: "conflict" | "ok";
+                    };
+                };
+            };
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Drift"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/memory/banks/{bank}/search": {
         parameters: {
             query?: never;
@@ -3749,6 +4028,62 @@ export interface components {
             started: boolean;
             /** Format: date-time */
             created_at: string;
+        };
+        Fact: {
+            id: string;
+            text: string;
+            type: string;
+            tags: string[];
+            entities: string[];
+            document_id: string | null;
+            /** @description ID catatan yang mendasari observasi */
+            sources: string[];
+            at: string | null;
+        };
+        FactSource: {
+            fact: components["schemas"]["Fact"];
+            excerpt: string | null;
+            from: components["schemas"]["Fact"][];
+        };
+        MemoryGraph: {
+            nodes: {
+                id: string;
+                /** @enum {string} */
+                kind: "note" | "project" | "skill" | "agent";
+                label: string;
+                links: number;
+            }[];
+            edges: {
+                from: string;
+                to: string;
+                count: number;
+                reason: string;
+                evidence: {
+                    memory_id: string;
+                    text: string;
+                }[];
+            }[];
+        };
+        Drift: {
+            pairs: {
+                key: string;
+                reason: string;
+                score: number;
+                a: components["schemas"]["Fact"];
+                b: components["schemas"]["Fact"];
+                /** @description Tidak dikirim ke agent penilai */
+                private: boolean;
+                verdict: null | {
+                    /** @enum {string} */
+                    verdict: "conflict" | "ok";
+                    reason: string;
+                    by: string;
+                };
+            }[];
+            check: null | {
+                task_id: string;
+                status: components["schemas"]["TaskStatus"];
+            };
         };
         WorkflowStep: {
             id: string;

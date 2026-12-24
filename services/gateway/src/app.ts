@@ -7,7 +7,9 @@ import { createActivity } from './activity.js';
 import { SCOPES, allows, createAuth, type Actor, type Scope } from './auth.js';
 import { judgeConnections } from './connections.js';
 import type { Db } from './db.js';
+import { createDrift } from './drift.js';
 import { AppError } from './errors.js';
+import { buildGraph, findFacts } from './knowledge.js';
 import { createLibrary } from './library.js';
 import { MAX_FILE, createMachines } from './machines.js';
 import { handleMcp } from './mcp.js';
@@ -45,6 +47,7 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
   const schedules = createSchedules(db, tasks, machines, log);
   const workflows = createWorkflows(db, tasks, log);
   const usage = createUsage(db);
+  const drift = createDrift(db, tasks, log);
   const wizard = createWizard(db, tasks, workflows, log);
   // Agent dan bridge jalan di machine pertama, jadi review membaca git di sana.
   const reviewExec: Exec = opts.reviewExec ?? (async (command, execOpts) => {
@@ -262,6 +265,26 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
   // Memory pribadi: hanya pemilik, hanya baca. Client harness punya konektor Hindsight sendiri.
   app.get('/api/v1/memory/banks', async (c) => { await owner(c); return c.json({ banks: await memory.banks() }); });
   app.get('/api/v1/memory/banks/:bank/tags', async (c) => { await owner(c); return c.json({ tags: await memory.tags(c.req.param('bank')) }); });
+  // Pencarian kata, graf, dan drift dihitung dari potret bank. Hindsight hanya dibaca.
+  const bank = (c: Context<Env>) => c.req.param('bank')!;
+  app.get('/api/v1/memory/banks/:bank/find', async (c) => {
+    await owner(c);
+    const q = query(c, z.object({ q: z.string().trim().min(2).max(200), tag: z.string().max(100).optional() }));
+    return c.json({ results: findFacts(await memory.facts(bank(c)), q.q, q.tag ? [q.tag] : []) });
+  });
+  app.get('/api/v1/memory/banks/:bank/memories/:id/source', async (c) => { await owner(c); return c.json(await memory.source(bank(c), c.req.param('id'))); });
+  app.get('/api/v1/memory/banks/:bank/graph', async (c) => {
+    await owner(c);
+    const [facts, lib, used] = await Promise.all([memory.facts(bank(c)), library.list(), db.query<{ project: string }>('select distinct project from tasks where project is not null')]);
+    return c.json(buildGraph(facts, { skills: lib.skills.map((s) => s.name), projects: used.rows.map((r) => r.project) }));
+  });
+  app.get('/api/v1/memory/banks/:bank/drift', async (c) => { await owner(c); return c.json(await drift.list(bank(c), await memory.facts(bank(c)))); });
+  app.post('/api/v1/memory/banks/:bank/drift/judge', async (c) => { const a = await owner(c); return c.json(await drift.judge(bank(c), await memory.facts(bank(c)), a.name)); });
+  app.post('/api/v1/memory/banks/:bank/drift/verdict', async (c) => {
+    const a = await owner(c);
+    const v = await body(c, z.object({ key: z.string().max(200), verdict: z.enum(['conflict', 'ok']) }));
+    return c.json(await drift.decide(bank(c), await memory.facts(bank(c)), v.key, v.verdict, a.name));
+  });
   app.post('/api/v1/memory/banks/:bank/search', async (c) => {
     const a = await owner(c);
     const input = await body(c, z.object({

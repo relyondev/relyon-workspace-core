@@ -1,8 +1,10 @@
 import type { ActivityLog } from './activity.js';
 import { AppError } from './errors.js';
+import type { Fact } from './knowledge.js';
+import { maskSecrets } from './reviews.js';
 
 /**
- * Akses baca saja ke Hindsight. Hanya GET untuk daftar bank, statistik, dan tag, serta satu POST recall (membaca, tidak menulis).
+ * Akses baca saja ke Hindsight. Hanya GET, serta satu POST recall (membaca, tidak menulis).
  * Pencarian wajib memakai tag: tanpa tag, rerank di CPU server Google makan 85-93 detik, dan proxy dashboard memutus di 60 detik.
  */
 export const BANK_ID = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,99}$/u;
@@ -10,6 +12,8 @@ export const BANK_ID = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,99}$/u;
 export const SEARCH_TIMEOUT_MS = 55_000;
 const CALL_TIMEOUT_MS = 10_000;
 const MAX_RESULTS = 50;
+const SNAPSHOT_MS = 60_000;
+const MAX_FACTS = 20_000;
 
 export type MemoryBank = {
   id: string; name: string; facts: number; documents: number | null; observations: number | null; last_write_at: string | null;
@@ -116,6 +120,49 @@ export function createMemory(
     }
   }
 
-  return { banks, tags, search, configured: Boolean(base) };
+  // Potret seluruh bank (sekitar 1.500 catatan terbaca dalam 0,3 detik), disimpan sebentar supaya pindah halaman tidak membaca ulang.
+  const shots = new Map<string, { at: number; facts: Promise<Fact[]> }>();
+  function facts(bank: string): Promise<Fact[]> {
+    const path = bankPath(bank); const old = shots.get(bank);
+    if (old && Date.now() - old.at < SNAPSHOT_MS) return old.facts;
+    const read = (async () => {
+      const out: Fact[] = [];
+      for (let offset = 0; offset < MAX_FACTS;) {
+        const page = await call(`${path}/memories/list?limit=500&offset=${offset}`, {}, 20_000);
+        const items: Json[] = Array.isArray(page.items) ? page.items : [];
+        for (const m of items) if (typeof m.id === 'string' && typeof m.text === 'string' && (m.state ?? 'valid') === 'valid') out.push({
+          id: m.id, text: m.text, type: str(m.fact_type) ?? 'world', document_id: str(m.document_id) || null, at: str(m.mentioned_at),
+          tags: Array.isArray(m.tags) ? m.tags.filter((t: unknown) => typeof t === 'string') : [], sources: Array.isArray(m.source_memory_ids) ? m.source_memory_ids.map(String) : [],
+          entities: String(m.entities ?? '').split(',').map((e) => e.trim()).filter(Boolean),
+        });
+        offset += items.length;
+        if (!items.length || offset >= (num(page.total) ?? 0)) break;
+      }
+      return out;
+    })();
+    shots.set(bank, { at: Date.now(), facts: read });
+    read.catch(() => shots.delete(bank));
+    return read;
+  }
+
+  /** Dari mana sebuah catatan berasal: potongan dokumen aslinya, atau catatan yang disimpulkan menjadi observasi ini. */
+  async function source(bank: string, id: string) {
+    const path = bankPath(bank);
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) throw new AppError('bad_request', 'ID catatan tidak valid.');
+    const all = await facts(bank); const fact = all.find((f) => f.id === id);
+    if (!fact) throw new AppError('not_found', 'Catatan tidak ditemukan.');
+    const from = fact.sources.map((s) => all.find((f) => f.id === s)).filter((f): f is Fact => !!f).slice(0, 20);
+    let excerpt: string | null = null;
+    if (fact.document_id) {
+      const chunk = str((await call(`${path}/memories/${encodeURIComponent(id)}`)).chunk_id);
+      const chunks = await call(`${path}/documents/${encodeURIComponent(fact.document_id)}/chunks?limit=100`).catch(() => null);
+      const items: Json[] = Array.isArray(chunks?.items) ? chunks.items : [];
+      const text = str(items.find((c) => c.chunk_id === chunk)?.chunk_text);
+      excerpt = text ? maskSecrets(text).slice(0, 12_000) : null;
+    }
+    return { fact, excerpt, from };
+  }
+
+  return { banks, tags, search, facts, source, configured: Boolean(base) };
 }
 export type Memory = ReturnType<typeof createMemory>;

@@ -24,12 +24,17 @@ Aturan:
 
 ${FORMAT}`;
 
+/** Blok json terakhir di jawaban agent, atau objek json polos kalau tidak ada blok. */
+export function lastJson(text: string): unknown {
+  const blocks = [...text.matchAll(/```(?:json)?\s*\n([\s\S]*?)```/g)].map((m) => m[1]!).reverse();
+  for (const b of blocks.length ? blocks : [text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)]) { try { return JSON.parse(b); } catch { /* coba blok sebelumnya */ } }
+  return undefined;
+}
+
 /** Membaca rencana dari jawaban agent. Bentuknya tidak dipercaya: semua diperiksa sebelum bisa dijalankan. */
 export function parsePlan(result: string): { steps: Step[]; problem: null } | { steps: []; problem: string } {
   const bad = (problem: string) => ({ steps: [] as [], problem });
-  const blocks = [...result.matchAll(/```(?:json)?\s*\n([\s\S]*?)```/g)].map((m) => m[1]!);
-  let raw: unknown;
-  for (const text of blocks.length ? blocks.reverse() : [result.slice(result.indexOf('{'), result.lastIndexOf('}') + 1)]) { try { raw = JSON.parse(text); break; } catch { /* coba blok sebelumnya */ } }
+  const raw = lastJson(result);
   const list = (raw as { steps?: unknown } | undefined)?.steps;
   if (!Array.isArray(list) || !list.length) return bad('Agent tidak memberi rencana yang bisa dibaca. Minta dia menuliskannya ulang.');
   if (list.length > MAX_PLAN) return bad(`Rencananya ${list.length} langkah, maksimal ${MAX_PLAN}. Minta dipersingkat.`);
