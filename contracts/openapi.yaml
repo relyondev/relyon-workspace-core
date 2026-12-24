@@ -134,6 +134,19 @@ paths:
   /api/v1/memory/saves/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     delete: { description: Pemilik saja. Menghapus catatan ini dari Hindsight secara permanen, responses: { '200': { $ref: '#/components/responses/Ok' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } } }
+  /api/v1/notify:
+    get: { description: Pemilik saja. Keadaan notifikasi Telegram. Token bot tidak pernah dikirim, responses: { '200': { description: Keadaan, content: { application/json: { schema: { $ref: '#/components/schemas/NotifyStatus' } } } }, '403': { $ref: '#/components/responses/Error' } } }
+    patch:
+      description: Pemilik saja. Memilih jenis kabar yang dikirim.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [kinds], properties: { kinds: { type: array, items: { $ref: '#/components/schemas/NotifyKind' } } } } } } }
+      responses: { '200': { description: Tersimpan, content: { application/json: { schema: { $ref: '#/components/schemas/NotifyStatus' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+    delete: { description: Pemilik saja. Memutus Telegram, responses: { '200': { description: Diputus, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }, '403': { $ref: '#/components/responses/Error' } } }
+  /api/v1/notify/pair:
+    post: { description: Pemilik saja. Membuat tautan sekali pakai untuk menyambungkan chat pribadi, responses: { '200': { description: Tautan, content: { application/json: { schema: { type: object, additionalProperties: false, required: [url, bot, expires_at], properties: { url: { type: string }, bot: { type: string }, expires_at: { type: string, format: date-time } } } } } }, '403': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } } }
+  /api/v1/notify/pair/check:
+    post: { description: Pemilik saja. Mengecek apakah tautannya sudah dibuka di Telegram, responses: { '200': { description: Keadaan, content: { application/json: { schema: { $ref: '#/components/schemas/NotifyStatus' } } } }, '403': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } } }
+  /api/v1/notify/test:
+    post: { description: Pemilik saja. Mengirim pesan tes, responses: { '200': { description: Terkirim, content: { application/json: { schema: { $ref: '#/components/schemas/NotifyStatus' } } } }, '403': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } } }
   /api/v1/note/pages:
     get: { description: Scope note:read. Halaman Note yang ditautkan langsung di halaman induk pilihan pemilik, responses: { '200': { description: Daftar, content: { application/json: { schema: { type: object, additionalProperties: false, required: [pages], properties: { pages: { type: array, items: { $ref: '#/components/schemas/NotePage' } } } } } } }, '403': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } } }
   /api/v1/note/pages/{page}:
@@ -580,6 +593,18 @@ components:
       additionalProperties: false
       required: [id, task_id, by, project, kind, document_id, status, reason, at, text]
       properties: { id: { type: string }, task_id: { type: [string, 'null'] }, by: { type: string }, project: { type: string }, kind: { type: string, enum: [keputusan, fakta] }, document_id: { type: [string, 'null'] }, status: { type: string, enum: [saved, rejected, failed, deleted] }, reason: { type: string, description: Alasan tanpa potongan teks yang ditolak }, at: { type: string }, text: { type: [string, 'null'] } }
+    NotifyKind: { type: string, enum: [waiting, secret, failed, done] }
+    NotifyStatus:
+      type: object
+      additionalProperties: false
+      required: [token, connected, label, kinds, last_sent_at, error]
+      properties:
+        token: { type: boolean, description: Token bot sudah ada di Secrets }
+        connected: { type: boolean }
+        label: { type: [string, 'null'] }
+        kinds: { type: array, items: { $ref: '#/components/schemas/NotifyKind' } }
+        last_sent_at: { type: [string, 'null'], format: date-time }
+        error: { type: [string, 'null'] }
     NotePage: { type: object, additionalProperties: false, required: [id, title], properties: { id: { type: string }, title: { type: string } } }
     NotePageText:
       type: object

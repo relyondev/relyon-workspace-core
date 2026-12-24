@@ -18,6 +18,7 @@ import { createMemory } from './memory.js';
 import { createModules, type Manifest } from './modules.js';
 import { createDeployments, reviewCompose } from './deployments.js';
 import { NOTE_KINDS, PROJECT_TAG, createNotes } from './notes.js';
+import { NOTIFY_KINDS, createNotify } from './notify.js';
 import { createPages } from './pages.js';
 import { createReviews, type Exec } from './reviews.js';
 import { createRuntime } from './runtime.js';
@@ -47,6 +48,7 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
   const deployments = createDeployments(db, tasks, log);
   const library = createLibrary(opts.libraryDir);
   const memory = createMemory({ baseUrl: (opts.env ?? process.env).HINDSIGHT_URL }, log);
+  const notify = createNotify(db, vault, log, { publicUrl: (opts.env ?? process.env).PUBLIC_URL, api: (opts.env ?? process.env).TELEGRAM_API || undefined });
   const pages = createPages(db, vault, log, { baseUrl: (opts.env ?? process.env).NOTE_OPEN_URL });
   const notes = createNotes(db, memory, log, (opts.env ?? process.env).MEMORY_BANK || undefined);
   const schedules = createSchedules(db, tasks, machines, log);
@@ -287,6 +289,14 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
   });
   app.get('/api/v1/memory/saves', async (c) => { await owner(c); return c.json({ saves: await notes.list() }); });
   app.delete('/api/v1/memory/saves/:id', async (c) => { const a = await owner(c); await notes.remove(uuid(c), a.name); return c.json({ ok: true }); });
+
+  // Notifikasi HP lewat Telegram: satu arah, dan hanya pemilik yang mengatur tujuannya.
+  app.get('/api/v1/notify', async (c) => { await owner(c); return c.json(await notify.status()); });
+  app.post('/api/v1/notify/pair', async (c) => { await owner(c); return c.json(await notify.start()); });
+  app.post('/api/v1/notify/pair/check', async (c) => { const a = await owner(c); return c.json(await notify.confirm(a.name)); });
+  app.post('/api/v1/notify/test', async (c) => { await owner(c); return c.json(await notify.test()); });
+  app.patch('/api/v1/notify', async (c) => { const a = await owner(c); return c.json(await notify.kinds((await body(c, z.object({ kinds: z.array(z.enum(NOTIFY_KINDS)).max(10) }))).kinds, a.name)); });
+  app.delete('/api/v1/notify', async (c) => { const a = await owner(c); await notify.disconnect(a.name); return c.json({ ok: true }); });
 
   // Halaman Note untuk agent: hanya baca, dan hanya yang ditautkan di halaman induk pilihan pemilik.
   app.get('/api/v1/note/pages', async (c) => { await need(c, 'note:read'); return c.json({ pages: await pages.list() }); });
@@ -568,5 +578,5 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
     return handleMcp(c.req.raw, actor, { tasks, modules, runtime, machines, vault, library, notes, pages, log });
   });
 
-  return { app, modules, auth, vault, machines, terminals, schedules, workflows };
+  return { app, modules, auth, vault, machines, terminals, schedules, workflows, notify };
 }

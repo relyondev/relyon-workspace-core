@@ -27,6 +27,8 @@ services:
       HINDSIGHT_URL: ${HINDSIGHT_URL:-}
       MEMORY_HEALTH_URL: ${MEMORY_HEALTH_URL:-}
       MEMORY_BANK: ${MEMORY_BANK:-relyon}
+      # Alamat dashboard untuk tombol di notifikasi HP. Kosong = notifikasi tanpa tombol.
+      PUBLIC_URL: ${PUBLIC_URL:-}
       # Alamat Note, tanpa garis miring di akhir. Tokennya di Secrets (integrasi/NOTE_TOKEN), bukan di sini.
       NOTE_OPEN_URL: ${NOTE_OPEN_URL:-}
       NOTE_HEALTH_URL: ${NOTE_HEALTH_URL:-}
