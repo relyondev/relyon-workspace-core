@@ -5,6 +5,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { createActivity } from './activity.js';
 import { SCOPES, allows, createAuth, type Actor, type Scope } from './auth.js';
+import { BRAIN_ROOTS, createBrain } from './brain.js';
 import { judgeConnections } from './connections.js';
 import type { Db } from './db.js';
 import { createDrift } from './drift.js';
@@ -58,6 +59,7 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
     return machines.exec(m.id, command, execOpts);
   });
   const reviews = createReviews(db, tasks, log, reviewExec, { root: (opts.env ?? process.env).AGENT_WORKSPACE });
+  const brain = createBrain(reviewExec, log, { root: (opts.env ?? process.env).AGENT_WORKSPACE });
   const app = new Hono<Env>();
 
   app.use(async (c, next) => {
@@ -281,6 +283,14 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
   });
   app.get('/api/v1/memory/saves', async (c) => { await owner(c); return c.json({ saves: await notes.list() }); });
   app.delete('/api/v1/memory/saves/:id', async (c) => { const a = await owner(c); await notes.remove(uuid(c), a.name); return c.json({ ok: true }); });
+
+  // Brain Files: dua folder di server, hanya baca, hanya pemilik.
+  app.get('/api/v1/memory/files', async (c) => { await owner(c); return c.json(await brain.map()); });
+  app.get('/api/v1/memory/files/content', async (c) => {
+    const a = await owner(c);
+    const q = query(c, z.object({ root: z.enum(BRAIN_ROOTS), path: z.string().min(1).max(1000) }));
+    return c.json(await brain.read(q.root, q.path, a.name));
+  });
 
   // Isi bank selengkapnya: hanya pemilik.
   app.get('/api/v1/memory/banks', async (c) => { await owner(c); return c.json({ banks: await memory.banks() }); });

@@ -56,7 +56,7 @@ export const ACTION: Record<string, string> = {
   'machine.create': 'menambah machine', 'machine.trust': 'mempercayai host', 'machine.delete': 'menghapus machine',
   'terminal.create': 'menyimpan terminal', 'terminal.open': 'membuka terminal', 'terminal.delete': 'menghapus terminal', 'deploy.create': 'meminta deploy',
   'task.followup': 'melanjutkan percakapan', 'schedule.create': 'membuat jadwal', 'schedule.update': 'mengubah jadwal', 'schedule.pause': 'menjeda jadwal', 'schedule.delete': 'menghapus jadwal', 'schedule.run': 'menjalankan jadwal', 'schedule.failed': 'menemukan masalah',
-  'memory.search': 'mencari di memory', 'memory.drift': 'meminta penilaian catatan', 'memory.save': 'menyimpan ke memory', 'memory.delete': 'menghapus dari memory', 'memory.brief': 'memberi catatan ke agent',
+  'memory.search': 'mencari di memory', 'memory.drift': 'meminta penilaian catatan', 'brain.read': 'membuka file pengetahuan', 'memory.save': 'menyimpan ke memory', 'memory.delete': 'menghapus dari memory', 'memory.brief': 'memberi catatan ke agent',
   'wizard.start': 'menjalankan rencana',
   'review.approve': 'menyetujui perubahan', 'review.reject': 'menolak perubahan', 'review.revision': 'meminta revisi perubahan',
   'workflow.create': 'membuat alur', 'workflow.update': 'mengubah alur', 'workflow.restore': 'memulihkan versi alur', 'workflow.delete': 'menghapus alur',

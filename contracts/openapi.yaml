@@ -134,6 +134,13 @@ paths:
   /api/v1/memory/saves/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     delete: { description: Pemilik saja. Menghapus catatan ini dari Hindsight secara permanen, responses: { '200': { $ref: '#/components/responses/Ok' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } } }
+  /api/v1/memory/files:
+    get: { description: Pemilik saja. Peta dua folder pengetahuan di server. File rahasia dan symlink tidak ikut, responses: { '200': { description: Peta, content: { application/json: { schema: { type: object, additionalProperties: false, required: [roots], properties: { roots: { type: array, items: { $ref: '#/components/schemas/BrainRoot' } } } } } } }, '403': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/memory/files/content:
+    get:
+      description: Pemilik saja. Isi satu file teks, hanya baca, maksimal 256 KB. Di luar dua folder itu selalu ditolak.
+      parameters: [{ name: root, in: query, required: true, schema: { type: string, enum: [projects, library] } }, { name: path, in: query, required: true, schema: { type: string, maxLength: 1000 } }]
+      responses: { '200': { description: Isi file, content: { application/json: { schema: { $ref: '#/components/schemas/BrainFile' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
   /api/v1/memory/banks:
     get:
       description: Hanya pemilik. Bank memory di Hindsight beserta statistiknya. Hanya baca. 503 kalau Hindsight belum dihubungkan atau tidak menjawab.
@@ -559,6 +566,21 @@ components:
       additionalProperties: false
       required: [id, task_id, by, project, kind, document_id, status, reason, at, text]
       properties: { id: { type: string }, task_id: { type: [string, 'null'] }, by: { type: string }, project: { type: string }, kind: { type: string, enum: [keputusan, fakta] }, document_id: { type: [string, 'null'] }, status: { type: string, enum: [saved, rejected, failed, deleted] }, reason: { type: string, description: Alasan tanpa potongan teks yang ditolak }, at: { type: string }, text: { type: [string, 'null'] } }
+    BrainRoot:
+      type: object
+      additionalProperties: false
+      required: [id, available, entries, hidden, truncated]
+      properties:
+        id: { type: string, enum: [projects, library] }
+        available: { type: boolean }
+        entries: { type: array, items: { type: object, additionalProperties: false, required: [path, type, size, modified_at], properties: { path: { type: string }, type: { type: string, enum: [folder, file] }, size: { type: integer }, modified_at: { type: string, format: date-time } } } }
+        hidden: { type: integer, description: Jumlah file rahasia yang disembunyikan }
+        truncated: { type: boolean }
+    BrainFile:
+      type: object
+      additionalProperties: false
+      required: [root, path, text, truncated, masked]
+      properties: { root: { type: string }, path: { type: string }, text: { type: [string, 'null'], description: Null kalau bukan teks }, truncated: { type: boolean }, masked: { type: boolean } }
     WorkflowStep:
       type: object
       additionalProperties: false

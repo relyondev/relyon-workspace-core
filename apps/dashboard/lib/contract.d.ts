@@ -1169,6 +1169,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/memory/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pemilik saja. Peta dua folder pengetahuan di server. File rahasia dan symlink tidak ikut */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Peta */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            roots: components["schemas"]["BrainRoot"][];
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memory/files/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pemilik saja. Isi satu file teks, hanya baca, maksimal 256 KB. Di luar dua folder itu selalu ditolak. */
+        get: {
+            parameters: {
+                query: {
+                    root: "projects" | "library";
+                    path: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Isi file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BrainFile"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/memory/banks": {
         parameters: {
             query?: never;
@@ -4262,6 +4345,30 @@ export interface components {
             reason: string;
             at: string;
             text: string | null;
+        };
+        BrainRoot: {
+            /** @enum {string} */
+            id: "projects" | "library";
+            available: boolean;
+            entries: {
+                path: string;
+                /** @enum {string} */
+                type: "folder" | "file";
+                size: number;
+                /** Format: date-time */
+                modified_at: string;
+            }[];
+            /** @description Jumlah file rahasia yang disembunyikan */
+            hidden: number;
+            truncated: boolean;
+        };
+        BrainFile: {
+            root: string;
+            path: string;
+            /** @description Null kalau bukan teks */
+            text: string | null;
+            truncated: boolean;
+            masked: boolean;
         };
         WorkflowStep: {
             id: string;

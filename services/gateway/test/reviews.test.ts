@@ -140,6 +140,14 @@ describe('review perubahan', () => {
     worker = await client('worker', ['tasks:work']);
   });
 
+  it('Brain Files: sesuai kontrak, hanya pemilik, dan hanya dua folder', async () => {
+    expect((await api('GET', '/memory/files')).data.roots[0].entries.map((e: any) => e.path)).toEqual(['demo', 'demo/README.md', 'demo/src', 'demo/src/a.txt']);
+    expect((await api('GET', '/memory/files/content?root=projects&path=demo%2Fsrc%2Fa.txt')).data.text).toBe('isi a\n');
+    for (const q of ['root=worktrees&path=a', 'root=..&path=a', 'root=projects&path=..%2Fx', 'root=projects&path=%2Fetc%2Fpasswd', 'path=a']) expect((await api('GET', `/memory/files/content?${q}`)).status, q).toBe(400);
+    const all = await client('semua', ['tasks:read', 'tasks:work', 'library:read', 'memory:read', 'memory:write']);
+    for (const p of ['/memory/files', '/memory/files/content?root=projects&path=demo%2FREADME.md']) expect((await api('GET', p, { token: all })).status).toBe(403);
+  });
+
   it('menampilkan file yang berubah dan isinya, lalu setuju menggabungkan ke branch utama', async () => {
     const t = await task('Ubah README dan rapikan src', (d) => {
       put(d, 'README.md', 'halo dunia\nbaris dua\nbaris tiga\n');
