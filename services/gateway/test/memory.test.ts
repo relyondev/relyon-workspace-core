@@ -1,0 +1,265 @@
+import { readFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import pg from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { createApp } from '../src/app.js';
+import { connect, migrate, type Db } from '../src/db.js';
+import { createMemory } from '../src/memory.js';
+import { loadManifests } from '../src/modules.js';
+
+// Database sendiri, supaya tidak bentrok dengan gateway.test.ts yang jalan paralel.
+const base = new URL(process.env.TEST_DATABASE_URL ?? 'postgres://postgres@localhost:5432/workspace_test');
+const DB_NAME = 'workspace_memory_test';
+// fileURLToPath, bukan .pathname: di Windows pathname jadi "/C:/..." dan file tidak ketemu.
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+const PASSWORD = 'dummy-owner-password';
+const SECRET_QUERY = 'pertanyaan-rahasia-unik-123';
+const spec = parse(readFileSync(`${root}contracts/openapi.yaml`, 'utf8'));
+const ajv = new Ajv2020({ strict: false });
+(addFormats as unknown as (a: unknown) => void)(ajv);
+ajv.addSchema({ $id: 'spec', ...spec });
+
+// --- Hindsight palsu -------------------------------------------------------------------------------------------
+type Seen = { method: string; url: string; body: any };
+const seen: Seen[] = [];
+const fake = { recallDelayMs: 0, recallStatus: 200, statsFail: false, redirect: false };
+let server: Server; let fakeUrl = '';
+const BANKS = [{ bank_id: 'relyon', name: 'relyon', fact_count: 3 }, { bank_id: 'UniBank - Relyon', name: 'UniBank - Relyon', fact_count: 0 }];
+
+const readBody = (req: IncomingMessage) => new Promise<string>((resolve) => { let s = ''; req.on('data', (d) => (s += d)); req.on('end', () => resolve(s)); });
+function startFake(): Promise<void> {
+  server = createServer(async (req, res) => {
+    const raw = await readBody(req);
+    const url = req.url ?? '';
+    seen.push({ method: req.method ?? '', url, body: raw ? JSON.parse(raw) : undefined });
+    const json = (status: number, data: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+    const path = url.split('?')[0]!;
+    if (fake.redirect) { res.writeHead(302, { location: 'http://127.0.0.1:1/dilarang' }); return res.end(); }
+    if (path === '/health') return json(200, { status: 'healthy' });
+    if (path === '/v1/default/banks') return json(200, { banks: BANKS, total: BANKS.length, limit: 100, offset: 0 });
+    const m = /^\/v1\/default\/banks\/([^/]+)\/(stats|tags|memories\/recall)$/.exec(path);
+    if (!m) return json(404, { detail: 'tidak ada' });
+    const bank = decodeURIComponent(m[1]!);
+    if (!BANKS.some((b) => b.bank_id === bank)) return json(404, { detail: 'bank tidak ada' });
+    if (m[2] === 'stats') {
+      if (fake.statsFail && bank !== 'relyon') return json(500, { detail: 'stats rusak' });
+      return json(200, { bank_id: bank, total_nodes: 1054, total_documents: 73, total_observations: 224, pending_operations: 1, failed_operations: 52, pending_consolidation: 563, failed_consolidation: 24, last_memory_write_at: '2026-12-22T09:25:01Z' });
+    }
+    if (m[2] === 'tags') return json(200, { items: [{ tag: 'projects', count: 158 }, { tag: 'zebra', count: 5 }, { tag: 'apel', count: 5 }, { tag: 'technical', count: 74 }, { tag: 7, count: 'rusak' }], total: 5, limit: 100, offset: 0 });
+    if (fake.recallStatus !== 200) return json(fake.recallStatus, { detail: 'RAHASIA-DARI-UPSTREAM: potongan memory pribadi' });
+    setTimeout(() => json(200, {
+      results: [
+        { id: 'm1', text: 'Deploy lewat bin/deploy-core.sh', type: 'world', tags: ['projects', 'technical'], context: 'catatan', document_id: 'd1', occurred_start: null, mentioned_at: '2026-12-20T10:00:00Z', scores: { rerank: 0.9 }, source_fact_ids: ['x'], metadata: { rahasia: true } },
+        { id: 'm2', text: 'Tanpa tag', type: null, tags: null },
+        { text: 'tanpa id, dibuang' },
+      ],
+      entities: null, trace: null,
+    }), fake.recallDelayMs);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => { fakeUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`; resolve(); }));
+}
+const calls = (re: RegExp) => seen.filter((s) => re.test(s.url));
+
+beforeAll(startFake);
+afterAll(() => { server.close(); });
+beforeEach(() => { seen.length = 0; Object.assign(fake, { recallDelayMs: 0, recallStatus: 200, statsFail: false, redirect: false }); });
+
+// --- klien Hindsight -------------------------------------------------------------------------------------------
+describe('klien Hindsight', () => {
+  const entries: any[] = [];
+  const log = { write: async (e: any) => { entries.push(e); } };
+  const make = (extra: object = {}) => createMemory({ baseUrl: fakeUrl, ...extra }, log);
+  beforeEach(() => { entries.length = 0; });
+
+  it('menampilkan bank dengan statistiknya, dan bank yang statistiknya gagal tetap tampil', async () => {
+    fake.statsFail = true;
+    const banks = await make().banks();
+    expect(banks).toHaveLength(2);
+    expect(banks[0]).toMatchObject({ id: 'relyon', facts: 1054, documents: 73, observations: 224, failed_operations: 52, pending_consolidation: 563, failed_consolidation: 24 });
+    expect(banks[1]).toMatchObject({ id: 'UniBank - Relyon', facts: 0, documents: null, failed_operations: null });
+  });
+
+  it('tag urut dari terbanyak, entri rusak dibuang, dan nama bank dengan spasi di-encode', async () => {
+    const tags = await make().tags('UniBank - Relyon');
+    expect(tags.map((t) => t.tag)).toEqual(['projects', 'technical', 'apel', 'zebra']);
+    expect(seen.at(-1)?.url).toBe('/v1/default/banks/UniBank%20-%20Relyon/tags?limit=100');
+  });
+
+  it('pencarian memakai tag strict dan budget low, hanya meneruskan field yang diperlukan, dan tidak mencatat pertanyaannya', async () => {
+    const out = await make().search('relyon', { query: SECRET_QUERY, tags: ['projects', 'technical'], match: 'all' }, 'mike');
+    expect(seen.at(-1)?.body).toMatchObject({ query: SECRET_QUERY, tags: ['projects', 'technical'], tags_match: 'all_strict', budget: 'low' });
+    expect(out.results).toHaveLength(2);
+    expect(out.results[0]).toEqual({ id: 'm1', text: 'Deploy lewat bin/deploy-core.sh', type: 'world', tags: ['projects', 'technical'], context: 'catatan', document_id: 'd1', occurred_start: null, mentioned_at: '2026-12-20T10:00:00Z' });
+    expect(out.results[1]).toMatchObject({ id: 'm2', type: null, tags: [] });
+    expect(JSON.stringify(out)).not.toContain('rahasia');
+    await make().search('relyon', { query: SECRET_QUERY, tags: ['projects'], match: 'any' }, 'mike');
+    expect(seen.at(-1)?.body.tags_match).toBe('any_strict');
+    expect(entries.map((e) => e.action)).toEqual(['memory.search', 'memory.search']);
+    expect(JSON.stringify(entries)).not.toContain(SECRET_QUERY);
+    expect(entries[0].detail).toContain('projects, technical');
+  });
+
+  it('menolak pencarian tanpa tag, pertanyaan kosong, tag kebanyakan, dan ID bank yang bisa keluar jalur', async () => {
+    const mem = make();
+    const bad = (p: Promise<unknown>) => expect(p).rejects.toMatchObject({ code: 'bad_request' });
+    await bad(mem.search('relyon', { query: 'x', tags: [], match: 'any' }, 'mike'));
+    await bad(mem.search('relyon', { query: '   ', tags: ['a'], match: 'any' }, 'mike'));
+    await bad(mem.search('relyon', { query: 'x', tags: Array.from({ length: 11 }, (_, i) => `t${i}`), match: 'any' }, 'mike'));
+    for (const id of ['..', '.', '../x', 'a/b', '', ' spasi-di-depan', 'x'.repeat(101)]) {
+      await bad(mem.tags(id)); await bad(mem.search(id, { query: 'x', tags: ['a'], match: 'any' }, 'mike'));
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it('bank yang tidak ada menjadi not_found', async () => {
+    await expect(make().tags('tidak-ada')).rejects.toMatchObject({ code: 'not_found' });
+  });
+
+  it('error dari Hindsight tidak diteruskan apa adanya dan dicatat sebagai error', async () => {
+    fake.recallStatus = 500;
+    const err = await make().search('relyon', { query: 'x', tags: ['projects'], match: 'any' }, 'mike').catch((e) => e);
+    expect(err).toMatchObject({ code: 'unavailable', status: 503 });
+    expect(err.message).toBe('Hindsight menjawab HTTP 500.');
+    expect(err.message).not.toContain('RAHASIA');
+    expect(entries.at(-1)).toMatchObject({ action: 'memory.search', outcome: 'error' });
+  });
+
+  it('pencarian yang terlalu lama dihentikan dengan pesan jelas, dan pencarian berikutnya tetap bisa', async () => {
+    fake.recallDelayMs = 1000;
+    const mem = make({ searchTimeoutMs: 150 });
+    await expect(mem.search('relyon', { query: 'x', tags: ['projects'], match: 'any' }, 'mike')).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('tidak menjawab') });
+    fake.recallDelayMs = 0;
+    await expect(mem.search('relyon', { query: 'x', tags: ['projects'], match: 'any' }, 'mike')).resolves.toHaveProperty('results');
+  });
+
+  it('hanya satu pencarian berjalan sekali waktu', async () => {
+    fake.recallDelayMs = 300;
+    const mem = make();
+    const first = mem.search('relyon', { query: 'x', tags: ['projects'], match: 'any' }, 'mike');
+    await expect(mem.search('relyon', { query: 'y', tags: ['projects'], match: 'any' }, 'mike')).rejects.toMatchObject({ code: 'rate_limited' });
+    await first;
+    fake.recallDelayMs = 0;
+    await expect(mem.search('relyon', { query: 'z', tags: ['projects'], match: 'any' }, 'mike')).resolves.toHaveProperty('results');
+  });
+
+  it('tidak mengikuti redirect, dan tanpa HINDSIGHT_URL memberi petunjuk yang jelas', async () => {
+    fake.redirect = true;
+    await expect(make().banks()).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(createMemory({}, log).banks()).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('HINDSIGHT_URL') });
+    await expect(createMemory({ baseUrl: '  ' }, log).banks()).rejects.toMatchObject({ code: 'unavailable' });
+  });
+});
+
+// --- API lewat gateway ------------------------------------------------------------------------------------------
+describe('API memory', () => {
+  let db: Db; let gw: ReturnType<typeof createApp>; let cookie = '';
+
+  function deref(node: any): any { return node?.$ref ? node.$ref.slice(2).split('/').reduce((o: any, k: string) => o[k.replaceAll('~1', '/')], spec) : node; }
+  /** Setiap respons dicek terhadap kontrak yang dipublikasikan. */
+  function conform(method: string, path: string, status: number, data: unknown) {
+    const clean = path.split('?')[0]!;
+    const key = Object.keys(spec.paths).find((p) => new RegExp(`^${p.replace(/\{\w+\}/g, '[^/]+')}$`).test(clean));
+    expect(key, `${path} ada di kontrak`).toBeTruthy();
+    const op = spec.paths[key!][method.toLowerCase()];
+    expect(op, `${method} ${key} ada di kontrak`).toBeTruthy();
+    const res = deref(op.responses[String(status)] ?? (status >= 400 ? { $ref: '#/components/responses/Error' } : undefined));
+    expect(res, `${method} ${key} HTTP ${status} ada di kontrak`).toBeTruthy();
+    const validate = ajv.compile(JSON.parse(JSON.stringify(res.content['application/json'].schema).replaceAll('"#/', '"spec#/')));
+    expect(validate(data), JSON.stringify(validate.errors)).toBe(true);
+  }
+  async function api(method: string, path: string, opts: { body?: unknown; token?: string; anon?: boolean } = {}) {
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (opts.token) headers.authorization = `Bearer ${opts.token}`;
+    else if (!opts.anon) { headers.cookie = cookie; headers['x-workspace'] = '1'; }
+    const res = await gw.app.request(`/api/v1${path}`, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+    const data: any = await res.json();
+    conform(method, `/api/v1${path}`, res.status, data);
+    return { status: res.status, data };
+  }
+  const build = async (env: NodeJS.ProcessEnv) => createApp({ db, ownerPassword: PASSWORD, secretsKey: Buffer.alloc(32, 7), secureCookie: true, libraryDir: `${root}agent-workspace/library`, manifests: await loadManifests(`${root}integrations`), env });
+  async function login() {
+    const res = await gw.app.request('/api/v1/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: PASSWORD }) });
+    cookie = res.headers.get('set-cookie')!.split(';')[0]!;
+  }
+
+  beforeAll(async () => {
+    const admin = new pg.Client(Object.assign(new URL(base), { pathname: '/postgres' }).toString());
+    await admin.connect();
+    await admin.query(`drop database if exists ${DB_NAME} with (force)`);
+    await admin.query(`create database ${DB_NAME}`);
+    await admin.end();
+    db = connect(Object.assign(new URL(base), { pathname: `/${DB_NAME}` }).toString());
+    await migrate(db, fileURLToPath(new URL('../migrations', import.meta.url)));
+  });
+  afterAll(async () => { await db.end(); });
+  beforeEach(async () => {
+    await db.query('truncate activity, clients, owner_sessions cascade');
+    gw = await build({ HINDSIGHT_URL: fakeUrl, MEMORY_HEALTH_URL: `${fakeUrl}/health` });
+    await login();
+  });
+
+  it('pemilik melihat bank, tag, dan hasil pencarian, semuanya sesuai kontrak', async () => {
+    const banks = await api('GET', '/memory/banks');
+    expect(banks.status).toBe(200);
+    expect(banks.data.banks.map((b: any) => b.id)).toEqual(['relyon', 'UniBank - Relyon']);
+
+    const tags = await api('GET', `/memory/banks/${encodeURIComponent('UniBank - Relyon')}/tags`);
+    expect(tags.status).toBe(200);
+    expect(tags.data.tags[0]).toEqual({ tag: 'projects', count: 158 });
+
+    const found = await api('POST', '/memory/banks/relyon/search', { body: { query: SECRET_QUERY, tags: ['projects'] } });
+    expect(found.status).toBe(200);
+    expect(found.data.results[0].id).toBe('m1');
+    expect(seen.at(-1)?.body.tags_match).toBe('any_strict');
+  });
+
+  it('hanya pemilik: client dengan semua scope dan permintaan tanpa login ditolak, dan Hindsight tidak dihubungi', async () => {
+    const made = await api('POST', '/clients', { body: { name: 'kuat', scopes: ['tasks:read', 'tasks:write', 'tasks:work', 'modules:read', 'activity:read', 'secrets:request', 'machines:read', 'library:read'] } });
+    const token = made.data.token as string;
+    seen.length = 0;
+    for (const [method, path, body] of [['GET', '/memory/banks'], ['GET', '/memory/banks/relyon/tags'], ['POST', '/memory/banks/relyon/search', { query: 'x', tags: ['projects'] }]] as const) {
+      expect((await api(method, path, { token, body })).status, `${method} ${path} dengan token`).toBe(403);
+      expect((await api(method, path, { anon: true, body })).status, `${method} ${path} anonim`).toBe(401);
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it('pencarian wajib punya tag dan pertanyaan, dan nilai yang salah ditolak sebelum menyentuh Hindsight', async () => {
+    for (const body of [{ query: 'x' }, { query: 'x', tags: [] }, { tags: ['a'] }, { query: '  ', tags: ['a'] }, { query: 'x', tags: ['a'], match: 'exact' }, { query: 'x', tags: Array.from({ length: 11 }, (_, i) => `t${i}`) }]) {
+      const res = await api('POST', '/memory/banks/relyon/search', { body });
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await api('POST', '/memory/banks/..%2Fetc/search', { body: { query: 'x', tags: ['a'] } })).status).toBe(400);
+    expect(calls(/recall/)).toHaveLength(0);
+  });
+
+  it('pencarian tercatat di activity tanpa teks pertanyaannya', async () => {
+    await api('POST', '/memory/banks/relyon/search', { body: { query: SECRET_QUERY, tags: ['projects', 'technical'], match: 'all' } });
+    const log = await api('GET', '/activity');
+    const row = log.data.activity.find((a: any) => a.action === 'memory.search');
+    expect(row, 'ada entri memory.search').toBeTruthy();
+    expect(row).toMatchObject({ actor: 'mike', target: 'relyon', outcome: 'ok' });
+    expect(row.detail).toContain('projects, technical');
+    expect(JSON.stringify(log.data)).not.toContain(SECRET_QUERY);
+  });
+
+  it('bank yang tidak ada menjadi 404, dan Hindsight yang mati atau belum dihubungkan menjadi 503 yang jelas', async () => {
+    expect((await api('GET', '/memory/banks/tidak-ada/tags')).status).toBe(404);
+
+    fake.recallStatus = 500;
+    const down = await api('POST', '/memory/banks/relyon/search', { body: { query: 'x', tags: ['projects'] } });
+    expect(down.status).toBe(503);
+    expect(down.data.error).toMatchObject({ code: 'unavailable', message: 'Hindsight menjawab HTTP 500.' });
+    expect(JSON.stringify(down.data)).not.toContain('RAHASIA');
+
+    gw = await build({});
+    await login();
+    const unset = await api('GET', '/memory/banks');
+    expect(unset.status).toBe(503);
+    expect(unset.data.error.message).toContain('HINDSIGHT_URL');
+  });
+});

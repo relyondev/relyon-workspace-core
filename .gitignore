@@ -1,0 +1,11 @@
+node_modules
+dist
+.next
+.env
+*.log
+*.tsbuildinfo
+next-env.d.ts
+# Dokumen privat (serah-terima, rencana): repo terpisah yang di-clone ke sini
+/docs/
+# Salinan lokal FounderOS (MIT) sebagai bahan porting, tidak ikut repo ini
+/vendor/

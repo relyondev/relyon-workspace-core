@@ -1,0 +1,5 @@
+[Unit]
+Description=Backup database Workspace
+[Service]
+Type=oneshot
+ExecStart=/docker/workspace-core/bin/backup-core.sh

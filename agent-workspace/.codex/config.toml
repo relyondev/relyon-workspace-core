@@ -1,0 +1,9 @@
+[mcp_servers.workspace]
+url = "http://localhost:4100/mcp"
+bearer_token_env_var = "WS_TOKEN"
+
+[mcp_servers.hostinger]
+command = "ws"
+args = ["tool", "run", "hostinger-mcp"]
+env_vars = ["WS_TOKEN"]
+startup_timeout_sec = 300

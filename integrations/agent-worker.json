@@ -1,0 +1,1 @@
+{"id": "worker", "menu": "agent-worker", "provider": "Claude Code, Codex, Antigravity", "version": null, "capabilities": ["task.run"], "healthUrlEnv": null, "openUrlEnv": null, "heartbeat": true, "note": "Task dikerjakan agent asli lewat Paseo. OpenBot menyusul di Fase 5."}

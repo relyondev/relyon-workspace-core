@@ -1,0 +1,11 @@
+[Unit]
+Description=Paseo daemon (runtime agent)
+[Service]
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h/workspace
+ExecStart=%h/.local/bin/paseo daemon run
+Restart=always
+RestartSec=3
+MemoryMax=3G
+[Install]
+WantedBy=default.target

@@ -1,0 +1,78 @@
+/* Token dan resep glass diadaptasi dari FounderOS tag v3-nextjs (commit aa85483), app/globals.css.
+   MIT License, Copyright (c) 2026 FounderOS. Teks lengkap: licenses/FounderOS-MIT.txt.
+   Diubah untuk Workspace: hanya palet Ice, light-dark(), dan nama class sendiri. */
+:root {
+  color-scheme: dark;
+  --bg: light-dark(#e8e8eb, #18191d);
+  --bg-lift: light-dark(rgba(255, 255, 255, .55), rgba(255, 255, 255, .05));
+  --solid: light-dark(#f6f6f8, #222429);
+  --raised: light-dark(#ffffff, #2a2d33);
+  --well: light-dark(rgba(16, 16, 24, .045), rgba(255, 255, 255, .05));
+  --ink: light-dark(#1d1d1f, #ecf2fa);
+  --ink-inverse: light-dark(#ffffff, #111113);
+  --muted: light-dark(#5c5c61, #a8b2c1);
+  --line: light-dark(rgba(29, 29, 31, .07), rgba(205, 215, 232, .08));
+  --ring: light-dark(rgba(29, 29, 31, .18), rgba(205, 215, 232, .24));
+  --accent: light-dark(#3a6fc4, #9fc6ff);
+  --accent-2: light-dark(#27416b, #5f86c9);
+  --ok: light-dark(#1b7535, #4fc16f);
+  --warn: light-dark(#9c4f00, #f0a24a);
+  --err: light-dark(#b9322a, #f6867b);
+  --hero-a: radial-gradient(85% 36% at 78% 108%, #cfe4ff 0%, rgba(207, 228, 255, 0) 100%), linear-gradient(180deg, #1d3152 0%, #2b4a7e 62%, #4f78bd 100%);
+  --hero-b: radial-gradient(80% 36% at 18% 108%, #c7b8ff 0%, rgba(199, 184, 255, 0) 100%), linear-gradient(160deg, #222f48 0%, #33528f 68%, #5d7fd0 100%);
+
+  --gl-groove: light-dark(rgba(16, 16, 24, .1), rgba(0, 0, 0, .55));
+  --gl-drop: light-dark(rgba(16, 16, 24, .22), rgba(0, 0, 0, .6));
+  --gl-shade: light-dark(rgba(16, 16, 24, .06), rgba(0, 0, 0, .5));
+  --gl-rim: light-dark(rgba(255, 255, 255, .75), rgba(255, 255, 255, .15));
+  --gl-low: light-dark(rgba(255, 255, 255, .95), rgba(255, 255, 255, .3));
+  --gl-pool: light-dark(rgba(255, 255, 255, .8), rgba(255, 255, 255, .09));
+  --gl-light:
+    inset 0 0 0 1px var(--gl-rim), inset 0 -1px 0 var(--gl-low),
+    inset 0 -18px 26px -18px var(--gl-pool), inset 0 12px 18px -14px var(--gl-shade);
+  --gl-face: 0 0 0 1px var(--gl-groove), 0 8px 18px -8px var(--gl-drop), var(--gl-light);
+  --shadow-sm: 0 10px 24px light-dark(rgba(16, 16, 24, .06), rgba(0, 0, 0, .35));
+  --ease: cubic-bezier(.32, .72, 0, 1);
+}
+:root[data-mode='light'] { color-scheme: light; }
+
+@layer components {
+  /* Glass dibentuk cahaya: tepi bawah paling terang, tanpa warna isi. */
+  .glass { background: light-dark(rgba(255, 255, 255, .42), transparent); border-radius: 24px; box-shadow: var(--gl-face); }
+  .glass-solid { background: var(--solid); border-radius: 24px; box-shadow: var(--gl-face); }
+
+  /* "Aktif" adalah cahaya di belakang permukaan, bukan warna isi. */
+  .glow { position: relative; isolation: isolate; color: var(--ink); --gl-rim: color-mix(in srgb, var(--accent) 15%, transparent); --gl-low: color-mix(in srgb, var(--accent) 40%, transparent); --gl-pool: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: 0 0 0 1px var(--gl-groove), 0 8px 18px -8px var(--gl-drop), inset 0 0 0 1px var(--gl-rim), inset 0 -1px 0 var(--gl-low), inset 0 -18px 26px -18px var(--gl-pool), inset 0 12px 18px -14px var(--gl-shade); }
+  .glow::before { content: ''; position: absolute; inset: 20%; z-index: -1; border-radius: inherit; background: var(--accent); filter: blur(28px); opacity: .5; pointer-events: none; }
+
+  .hero { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 8px; min-height: 148px; padding: 18px 16px 30px; border-radius: 24px; color: #fff; text-align: center; box-shadow: 0 24px 48px light-dark(rgba(16, 16, 24, .12), rgba(0, 0, 0, .45)); background: var(--hero-a); }
+  .hero[data-variant='b'] { background: var(--hero-b); }
+  @media (min-width: 768px) { .hero { min-height: 220px; padding: 24px 24px 48px; } }
+
+  /* Kotak perintah: cahaya aksen berputar di balik kaca. */
+  .askbar { position: relative; overflow: hidden; border-radius: 18px; box-shadow: 0 0 0 1px var(--gl-groove), 0 8px 18px -8px var(--gl-drop); }
+  .askbar-orbit { position: absolute; inset: -45%; pointer-events: none; filter: blur(20px); opacity: light-dark(.6, 1); background: conic-gradient(from 0deg, transparent 0deg 250deg, color-mix(in srgb, var(--accent) 60%, transparent) 300deg, var(--accent-2) 322deg, color-mix(in srgb, var(--accent) 60%, transparent) 344deg, transparent 360deg); }
+  .askbar-face { position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, var(--solid) 62%, transparent); backdrop-filter: blur(28px) saturate(160%); box-shadow: var(--gl-light); }
+  .askbar-row { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; }
+  .askbar:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .tag { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; line-height: 1.4; white-space: nowrap; color: var(--muted); background: var(--raised); }
+  .tag i { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+  .tag[data-tone='good'] { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+  .tag[data-tone='warn'], .tag[data-tone='ask'] { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag[data-tone='bad'] { color: var(--err); background: color-mix(in srgb, var(--err) 12%, transparent); }
+  .tag[data-tone='live'] { color: var(--ink); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .tag[data-tone='live'] i { background: var(--accent); }
+
+  .seg { display: inline-flex; max-width: 100%; gap: 2px; padding: 3px; border-radius: 999px; background: var(--solid); box-shadow: var(--shadow-sm); overflow-x: auto; scrollbar-width: none; }
+  .seg > * { display: flex; flex: none; align-items: center; min-height: 38px; padding: 0 14px; border-radius: 999px; color: var(--muted); white-space: nowrap; }
+  .seg > *:hover { color: var(--ink); }
+  @media (min-width: 768px) { .seg > * { min-height: 30px; font-size: 12.5px; } }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .askbar:focus-within .askbar-orbit { animation: orbit 6s linear infinite; }
+  .tag[data-tone='live'] i { animation: pulse 1.6s ease-in-out infinite; }
+}
+@keyframes orbit { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-transparency: reduce) { .glass { background: var(--solid); } .askbar-face { background: var(--solid); backdrop-filter: none; } }

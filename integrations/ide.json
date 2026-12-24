@@ -1,0 +1,1 @@
+{"id": "runtime-paseo", "menu": "ide", "provider": "Paseo", "version": "0.22.3", "capabilities": ["sessions.list", "sessions.prompt", "sessions.stop"], "healthUrlEnv": null, "openUrlEnv": null, "heartbeat": true, "note": "Runtime agent di server. Sesi tetap bisa dilanjutkan setelah restart."}

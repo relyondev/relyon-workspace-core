@@ -1,0 +1,640 @@
+openapi: 3.1.0
+info:
+  title: Relyon Workspace Gateway
+  version: 0.1.0
+  description: Kontrak v0. Pemilik lane A. MCP di /mcp memakai layanan yang sama.
+security: [{ session: [] }, { token: [] }]
+paths:
+  /api/v1/auth/login:
+    post:
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [password], properties: { password: { type: string } } } } } }
+      responses: { '200': { $ref: '#/components/responses/Me' }, '401': { $ref: '#/components/responses/Error' }, '429': { $ref: '#/components/responses/Error' } }
+  /api/v1/auth/me:
+    get: { responses: { '200': { $ref: '#/components/responses/Me' }, '401': { $ref: '#/components/responses/Error' } } }
+  /api/v1/auth/logout:
+    post: { responses: { '200': { $ref: '#/components/responses/Ok' } } }
+  /api/v1/overview:
+    get: { responses: { '200': { description: Ringkasan, content: { application/json: { schema: { $ref: '#/components/schemas/Overview' } } } } } }
+  /api/v1/tasks:
+    get:
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/TaskStatus' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
+      responses: { '200': { description: Daftar, content: { application/json: { schema: { type: object, required: [tasks], properties: { tasks: { type: array, items: { $ref: '#/components/schemas/Task' } } } } } } } }
+    post:
+      parameters: [{ name: idempotency-key, in: header, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [title], properties: { title: { type: string, maxLength: 200 }, body: { type: string }, project: { type: string }, agent: { type: string, enum: [claude, codex, antigravity] }, review: { type: boolean, description: Butuh project. } } } } } }
+      responses: { '201': { $ref: '#/components/responses/Task' }, '200': { $ref: '#/components/responses/Task' }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' } }
+  /api/v1/tasks/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { responses: { '200': { $ref: '#/components/responses/Task' }, '404': { $ref: '#/components/responses/Error' } } }
+  /api/v1/tasks/{id}/review:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      description: Pemilik saja. Daftar file yang berubah dan keputusan sebelumnya untuk task yang meminta review.
+      responses: { '200': { description: Keadaan review, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+  /api/v1/tasks/{id}/review/diff:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: file, in: query, required: true, schema: { type: string, maxLength: 1000 }, description: Harus salah satu path di daftar file yang berubah. }]
+    get:
+      description: Pemilik saja. Isi perubahan satu file. Nilai yang mirip token disamarkan.
+      responses: { '200': { description: Diff, content: { application/json: { schema: { $ref: '#/components/schemas/ReviewDiff' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/tasks/{id}/review/approve:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      description: Pemilik saja. Menggabungkan branch task ke branch utama project. Kalau ada konflik, penggabungan dibatalkan dan branch utama tidak berubah.
+      responses: { '200': { description: Digabung, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/tasks/{id}/review/reject:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      description: Pemilik saja. Perubahan tidak masuk branch utama. Branch-nya disimpan sebagai rejected/<id>, tidak ada yang dihapus.
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { note: { type: string, maxLength: 1000 } } } } } }
+      responses: { '200': { description: Ditolak, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/tasks/{id}/review/revision:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      description: Pemilik saja. Melanjutkan percakapan dengan agent yang sama di branch yang sama, memakai catatan revisi.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string, minLength: 3, maxLength: 5000 } } } } } }
+      responses: { '200': { description: Revisi diminta, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/tasks/{id}/cancel:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { responses: { '200': { $ref: '#/components/responses/Task' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/tasks/{id}/retry:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { responses: { '200': { $ref: '#/components/responses/Task' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/tasks/{id}/respond:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      description: Hanya pemilik. Task kembali ke antrean dengan jawabannya.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [answer], properties: { answer: { type: string } } } } } }
+      responses: { '200': { $ref: '#/components/responses/Task' }, '403': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/tasks/{id}/follow-up:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      description: Hanya pemilik. Melanjutkan percakapan agent dari task yang sudah selesai atau gagal.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string } } } } } }
+      responses: { '200': { $ref: '#/components/responses/Task' }, '403': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/tasks/{id}/report:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      description: Hanya worker yang sedang memegang task.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - { type: object, required: [status, question], properties: { status: { const: blocked }, question: { type: string } } }
+                - { type: object, required: [status, result], properties: { status: { const: completed }, result: { type: string } } }
+                - { type: object, required: [status, error], properties: { status: { const: failed }, error: { type: string } } }
+      responses: { '200': { $ref: '#/components/responses/Task' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/worker/claim:
+    post: { requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { agents: { type: array, items: { type: string, enum: [claude, codex, antigravity] } }, resume_only: { type: boolean } } } } } }, responses: { '200': { description: Task berikutnya atau null, content: { application/json: { schema: { type: object, required: [task], properties: { task: { oneOf: [{ $ref: '#/components/schemas/Task' }, { type: 'null' }] } } } } } } } }
+  /api/v1/worker/heartbeat:
+    post:
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [id, harness, state], properties: { id: { type: string }, harness: { type: string }, state: { enum: [working, blocked, idle] }, task_id: { type: [string, 'null'] }, last_output: { type: string } } } } } }
+      responses: { '200': { $ref: '#/components/responses/Ok' } }
+  /api/v1/sessions:
+    get: { responses: { '200': { description: Sesi runtime, content: { application/json: { schema: { type: object, required: [sessions], properties: { sessions: { type: array, items: { $ref: '#/components/schemas/Session' } } } } } } } } }
+  /api/v1/modules:
+    get: { responses: { '200': { description: Modul, content: { application/json: { schema: { type: object, required: [modules], properties: { modules: { type: array, items: { $ref: '#/components/schemas/Module' } } } } } } } } }
+  /api/v1/modules/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    patch:
+      description: Hanya pemilik. Data modul tidak pernah dihapus.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [enabled], properties: { enabled: { type: boolean } } } } } }
+      responses: { '200': { description: Modul, content: { application/json: { schema: { $ref: '#/components/schemas/Module' } } } }, '404': { $ref: '#/components/responses/Error' } }
+  /api/v1/connections:
+    get:
+      description: Hanya pemilik. Status koneksi ke layanan luar, harness, dan machine. Nilai secret tidak pernah ikut.
+      responses: { '200': { description: Koneksi, content: { application/json: { schema: { type: object, required: [connections], properties: { connections: { type: array, items: { $ref: '#/components/schemas/Connection' } } } } } } } }
+  /api/v1/memory/banks:
+    get:
+      description: Hanya pemilik. Bank memory di Hindsight beserta statistiknya. Hanya baca. 503 kalau Hindsight belum dihubungkan atau tidak menjawab.
+      responses: { '200': { description: Bank, content: { application/json: { schema: { type: object, required: [banks], properties: { banks: { type: array, items: { $ref: '#/components/schemas/MemoryBank' } } } } } } }, '403': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } }
+  /api/v1/memory/banks/{bank}/tags:
+    parameters: [{ name: bank, in: path, required: true, schema: { type: string } }]
+    get:
+      description: Hanya pemilik. Tag di satu bank, urut dari yang terbanyak. Maksimal 100 tag.
+      responses: { '200': { description: Tag, content: { application/json: { schema: { type: object, required: [tags], properties: { tags: { type: array, items: { $ref: '#/components/schemas/MemoryTag' } } } } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } }
+  /api/v1/memory/banks/{bank}/search:
+    parameters: [{ name: bank, in: path, required: true, schema: { type: string } }]
+    post:
+      description: >-
+        Hanya pemilik. Mencari di satu bank, hanya baca. Wajib memakai 1 sampai 10 tag, karena pencarian tanpa tag butuh lebih dari satu menit.
+        Hanya satu pencarian berjalan sekali waktu (429 kalau ada yang lain). Teks pertanyaan tidak dicatat di activity.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MemorySearch' } } } }
+      responses: { '200': { description: Hasil, content: { application/json: { schema: { $ref: '#/components/schemas/MemorySearchResult' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '429': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } }
+  /api/v1/activity:
+    get:
+      parameters:
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: before, in: query, schema: { type: integer } }
+        - { name: target, in: query, schema: { type: string } }
+      responses: { '200': { description: Catatan, content: { application/json: { schema: { type: object, required: [activity], properties: { activity: { type: array, items: { $ref: '#/components/schemas/Activity' } } } } } } } }
+  /api/v1/clients:
+    get: { responses: { '200': { description: Client aktif, content: { application/json: { schema: { type: object, required: [clients], properties: { clients: { type: array, items: { $ref: '#/components/schemas/Client' } } } } } } } } }
+    post:
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, scopes], properties: { name: { type: string }, scopes: { type: array, items: { $ref: '#/components/schemas/Scope' } } } } } } }
+      responses: { '201': { description: Token hanya tampil sekali, content: { application/json: { schema: { type: object, required: [client, token], properties: { client: { $ref: '#/components/schemas/Client' }, token: { type: string } } } } } }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/clients/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    delete: { responses: { '200': { $ref: '#/components/responses/Ok' }, '404': { $ref: '#/components/responses/Error' } } }
+  /api/v1/secrets:
+    get: { responses: { '200': { description: Berhasil, content: { application/json: { schema: { type: object, required: [secrets], properties: { secrets: { type: array, items: { $ref: '#/components/schemas/Secret' } } } } } } } } }
+    post:
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [project, name, kind, value], properties: { project: { type: string }, name: { type: string }, kind: { $ref: '#/components/schemas/SecretKind' }, value: { type: string }, note: { type: string } } } } } }
+      responses: { '201': { description: Berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/Secret' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/secrets/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put: { requestBody: { required: true, content: { application/json: { schema: { type: object, required: [value], properties: { value: { type: string } } } } } }, responses: { '200': { description: Berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/Secret' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+    delete: { responses: { '200': { $ref: '#/components/responses/Ok' }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/secrets/{id}/reveal:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { description: Hanya pemilik dan selalu tercatat., responses: { '200': { description: Berhasil, content: { application/json: { schema: { type: object, required: [value], properties: { value: { type: string } } } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/secret-requests:
+    get: { responses: { '200': { description: Berhasil, content: { application/json: { schema: { type: object, required: [requests], properties: { requests: { type: array, items: { $ref: '#/components/schemas/SecretRequest' } } } } } } } } }
+    post:
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [action, project, reason], properties: { action: { enum: [read, push] }, project: { type: string }, reason: { type: string }, names: { type: array, items: { type: string } }, items: { type: array, items: { type: object, required: [name, kind, value], properties: { name: { type: string }, kind: { $ref: '#/components/schemas/SecretKind' }, value: { type: string } } } } } } } } }
+      responses: { '201': { description: Berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/SecretRequest' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/secret-requests/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { responses: { '200': { description: Berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/SecretRequest' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/secret-requests/{id}/decide:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { description: Hanya pemilik., requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision], properties: { decision: { enum: [once, hour, save, deny] } } } } } }, responses: { '200': { description: Berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/SecretRequest' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/secret-requests/{id}/redeem:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { description: Hanya client yang meminta. Izin sekali pakai langsung habis., responses: { '200': { description: Berhasil, content: { application/json: { schema: { type: object, required: [project, items], properties: { project: { type: string }, items: { type: array, items: { type: object, required: [name, kind, value], properties: { name: { type: string }, kind: { $ref: '#/components/schemas/SecretKind' }, value: { type: string } } } } } } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/machines:
+    get: { responses: { '200': { description: Berhasil, content: { application/json: { schema: { type: object, required: [machines], properties: { machines: { type: array, items: { $ref: '#/components/schemas/Machine' } } } } } } } } }
+    post:
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, host, username, secret_id], properties: { name: { type: string }, host: { type: string }, port: { type: integer }, username: { type: string }, secret_id: { type: string, format: uuid } } } } } }
+      responses: { '201': { description: Berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/Machine' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/machines/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    delete: { responses: { '200': { $ref: '#/components/responses/Ok' }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/machines/{id}/check:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { responses: { '200': { description: Berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/Machine' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/machines/{id}/trust:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fingerprint], properties: { fingerprint: { type: string } } } } } }, responses: { '200': { description: Berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/Machine' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/machines/{id}/files:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { parameters: [{ name: path, in: query, schema: { type: string } }], responses: { '200': { description: Berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/Folder' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+    delete: { description: File atau folder kosong., parameters: [{ name: path, in: query, required: true, schema: { type: string } }], responses: { '200': { $ref: '#/components/responses/Ok' }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/machines/{id}/files/mkdir:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { requestBody: { required: true, content: { application/json: { schema: { type: object, required: [path], properties: { path: { type: string } } } } } }, responses: { '200': { $ref: '#/components/responses/Ok' }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/machines/{id}/files/rename:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { requestBody: { required: true, content: { application/json: { schema: { type: object, required: [from, to], properties: { from: { type: string }, to: { type: string } } } } } }, responses: { '200': { $ref: '#/components/responses/Ok' }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/machines/{id}/files/content:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { description: Isi file. Header x-mtime dipakai saat menyimpan., parameters: [{ name: path, in: query, required: true, schema: { type: string } }], responses: { '200': { description: Isi, content: { application/octet-stream: { schema: { type: string, format: binary } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+    put:
+      description: Tanpa mtime berarti file baru. Maksimal 25 MB.
+      parameters: [{ name: path, in: query, required: true, schema: { type: string } }, { name: mtime, in: query, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+      responses: { '200': { description: Berhasil, content: { application/json: { schema: { type: object, required: [mtime], properties: { mtime: { type: integer } } } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/machines/{id}/containers:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { responses: { '200': { description: Daftar, content: { application/json: { schema: { type: object, required: [containers], properties: { containers: { type: array, items: { $ref: '#/components/schemas/Container' } } } } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/terminals:
+    get: { responses: { '200': { description: Daftar, content: { application/json: { schema: { type: object, required: [terminals], properties: { terminals: { type: array, items: { $ref: '#/components/schemas/Terminal' } } } } } } } } }
+    post: { requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, machine_id], properties: { name: { type: string }, machine_id: { type: string, format: uuid }, container: { type: string } } } } } }, responses: { '201': { description: Berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/Terminal' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/terminals/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    delete: { description: Sesi tmux di server ikut dihentikan., responses: { '200': { $ref: '#/components/responses/Ok' }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/terminals/{id}/stream:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      description: Server-sent events. Event replay (layar terakhir) dan data berisi base64, event end berisi alasan. Jangan mengirim balasan terminal untuk replay.
+      parameters: [{ name: cols, in: query, required: true, schema: { type: integer } }, { name: rows, in: query, required: true, schema: { type: integer } }]
+      responses: { '200': { description: Stream, content: { text/event-stream: { schema: { type: string } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/terminals/{id}/input:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { requestBody: { required: true, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: string } } } } } }, responses: { '200': { $ref: '#/components/responses/Ok' }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/terminals/{id}/resize:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { requestBody: { required: true, content: { application/json: { schema: { type: object, required: [cols, rows], properties: { cols: { type: integer }, rows: { type: integer } } } } } }, responses: { '200': { $ref: '#/components/responses/Ok' }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/deployments:
+    get: { responses: { '200': { description: Daftar, content: { application/json: { schema: { type: object, required: [deployments], properties: { deployments: { type: array, items: { $ref: '#/components/schemas/Deployment' } } } } } } } } }
+    post: { description: Membuat task untuk agent., requestBody: { required: true, content: { application/json: { schema: { type: object, required: [source, machine_id, project, public, auto_deploy], properties: { source: { enum: [github, compose] }, repo: { type: string }, branch: { type: string }, compose: { type: string }, machine_id: { type: string }, project: { type: string }, public: { type: boolean }, domain: { type: string }, push_repo: { type: string }, auto_deploy: { type: boolean } } } } } }, responses: { '201': { description: Berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/Deployment' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/deployments/review:
+    post: { requestBody: { required: true, content: { application/json: { schema: { type: object, required: [compose], properties: { compose: { type: string } } } } } }, responses: { '200': { description: Berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/ComposeReview' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/schedules:
+    get: { responses: { '200': { description: Daftar, content: { application/json: { schema: { type: object, required: [schedules], properties: { schedules: { type: array, items: { $ref: '#/components/schemas/Schedule' } } } } } } } } }
+    post:
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, cron, title], properties: { name: { type: string }, cron: { type: string }, title: { type: string }, body: { type: string }, project: { type: string }, agent: { type: string, enum: [claude, codex, antigravity] } } } } } }
+      responses: { '201': { description: Dibuat, content: { application/json: { schema: { $ref: '#/components/schemas/Schedule' } } } }, '400': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/schedules/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, cron: { type: string } } } } } }
+      responses: { '200': { description: Diubah, content: { application/json: { schema: { $ref: '#/components/schemas/Schedule' } } } } }
+    delete: { responses: { '200': { description: Dihapus, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/schedules/{id}/run:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { responses: { '200': { description: Dijalankan, content: { application/json: { schema: { $ref: '#/components/schemas/Schedule' } } } } } }
+  /api/v1/schedules/{id}/runs:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { responses: { '200': { description: Riwayat, content: { application/json: { schema: { type: object, required: [runs], properties: { runs: { type: array, items: { $ref: '#/components/schemas/ScheduleRun' } } } } } } } } }
+  /api/v1/workflows:
+    get: { responses: { '200': { description: Daftar alur, content: { application/json: { schema: { type: object, required: [workflows], properties: { workflows: { type: array, items: { $ref: '#/components/schemas/Workflow' } } } } } } } } }
+    post:
+      description: Pemilik saja. Alur adalah pohon langkah, satu langkah awal dan satu induk per langkah.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowInput' } } } }
+      responses: { '201': { description: Dibuat, content: { application/json: { schema: { $ref: '#/components/schemas/Workflow' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/workflows/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { responses: { '200': { description: Alur, content: { application/json: { schema: { $ref: '#/components/schemas/Workflow' } } } }, '404': { $ref: '#/components/responses/Error' } } }
+    put:
+      description: Pemilik saja. Versi baru dibuat hanya kalau isinya berubah.
+      requestBody: { required: true, content: { application/json: { schema: { allOf: [{ $ref: '#/components/schemas/WorkflowInput' }, { type: object, properties: { note: { type: string } } }] } } } }
+      responses: { '200': { description: Tersimpan, content: { application/json: { schema: { $ref: '#/components/schemas/Workflow' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+    delete: { responses: { '200': { $ref: '#/components/responses/Ok' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/workflows/{id}/versions:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { responses: { '200': { description: Riwayat versi, terbaru dulu, content: { application/json: { schema: { type: object, required: [versions], properties: { versions: { type: array, items: { $ref: '#/components/schemas/WorkflowVersion' } } } } } } }, '404': { $ref: '#/components/responses/Error' } } }
+  /api/v1/workflows/{id}/versions/{version}/restore:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+    post:
+      description: Pemilik saja. Hasilnya dicatat sebagai versi baru.
+      responses: { '200': { description: Dipulihkan, content: { application/json: { schema: { $ref: '#/components/schemas/Workflow' } } } }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+  /api/v1/workflows/{id}/runs:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { responses: { '200': { description: 20 run terakhir, content: { application/json: { schema: { type: object, required: [runs], properties: { runs: { type: array, items: { $ref: '#/components/schemas/WorkflowRun' } } } } } } }, '404': { $ref: '#/components/responses/Error' } } }
+    post:
+      description: Pemilik saja. Tiap langkah dijalankan sebagai task biasa.
+      responses: { '201': { description: Run dimulai, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowRun' } } } }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+  /api/v1/workflow-runs/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { responses: { '200': { description: Run, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowRun' } } } }, '404': { $ref: '#/components/responses/Error' } } }
+  /api/v1/workflow-runs/{id}/cancel:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { responses: { '200': { description: Dibatalkan, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowRun' } } } }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/workflow-runs/{id}/steps/{step}/retry:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: step, in: path, required: true, schema: { type: string } }]
+    post:
+      description: Pemilik saja. Mengantrekan lagi task langkah yang gagal, langkah di bawahnya menunggu lagi.
+      responses: { '200': { description: Diulang, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowRun' } } } }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/library:
+    get: { responses: { '200': { description: Isi folder bersama, content: { application/json: { schema: { $ref: '#/components/schemas/Library' } } } } } }
+  /api/v1/library/skills/{name}:
+    parameters: [{ name: name, in: path, required: true, schema: { type: string } }]
+    get: { responses: { '200': { description: Isi SKILL.md, content: { application/json: { schema: { type: object, required: [name, content], properties: { name: { type: string }, content: { type: string } } } } } }, '404': { $ref: '#/components/responses/Error' } } }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: ws_session }
+    token: { type: http, scheme: bearer }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    Ok: { description: Berhasil, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { const: true } } } } } }
+    Me: { description: Identitas, content: { application/json: { schema: { type: object, required: [actor], properties: { actor: { type: object, required: [kind, name], properties: { kind: { enum: [owner, client] }, name: { type: string } } } } } } } }
+    Task: { description: Task, content: { application/json: { schema: { $ref: '#/components/schemas/Task' } } } }
+    Error: { description: Error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    TaskStatus: { type: string, enum: [queued, running, blocked, completed, failed, cancelled] }
+    Scope: { type: string, enum: ['tasks:read', 'tasks:write', 'tasks:work', 'modules:read', 'activity:read', 'secrets:request', 'machines:read', 'library:read'] }
+    Task:
+      type: object
+      additionalProperties: false
+      required: [id, title, body, project, agent, status, question, answer, result, error, source, worker, review, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        body: { type: string }
+        project: { type: [string, 'null'] }
+        agent: { type: [string, 'null'], enum: [claude, codex, antigravity, null] }
+        status: { $ref: '#/components/schemas/TaskStatus' }
+        question: { type: [string, 'null'] }
+        answer: { type: [string, 'null'] }
+        result: { type: [string, 'null'] }
+        error: { type: [string, 'null'] }
+        source: { type: string }
+        worker: { type: [string, 'null'] }
+        review: { type: boolean, description: Kalau true, agent bekerja di branch sendiri dan perubahannya baru masuk branch utama setelah pemilik menyetujui. }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ScheduleStatus: { type: string, enum: [running, ok, failed] }
+    Schedule:
+      type: object
+      additionalProperties: false
+      required: [id, name, kind, cron, timezone, title, body, project, agent, enabled, next_at, last]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string, enum: [agent, backup, server, summary] }
+        cron: { type: string }
+        timezone: { type: string }
+        title: { type: [string, 'null'] }
+        body: { type: string }
+        project: { type: [string, 'null'] }
+        agent: { type: [string, 'null'], enum: [claude, codex, antigravity, null] }
+        enabled: { type: boolean }
+        next_at: { type: [string, 'null'], format: date-time }
+        last:
+          oneOf:
+            - { type: 'null' }
+            - { type: object, required: [status, detail, at, task_id], properties: { status: { $ref: '#/components/schemas/ScheduleStatus' }, detail: { type: string }, at: { type: string }, task_id: { type: [string, 'null'] } } }
+    ScheduleRun:
+      type: object
+      additionalProperties: false
+      required: [id, due_at, trigger, status, detail, task_id, started_at]
+      properties:
+        id: { type: string, format: uuid }
+        due_at: { type: string, format: date-time }
+        trigger: { type: string, enum: [jadwal, susulan, manual] }
+        status: { $ref: '#/components/schemas/ScheduleStatus' }
+        detail: { type: string }
+        task_id: { type: [string, 'null'] }
+        started_at: { type: string, format: date-time }
+    ReviewFile:
+      type: object
+      additionalProperties: false
+      required: [path, status, additions, deletions]
+      properties:
+        path: { type: string }
+        status: { type: string, enum: [A, M, D, T], description: 'A tambah, M ubah, D hapus, T ganti jenis' }
+        additions: { type: [integer, 'null'], description: null untuk file biner }
+        deletions: { type: [integer, 'null'] }
+    ReviewWarning:
+      type: object
+      additionalProperties: false
+      required: [path, reason]
+      properties:
+        path: { type: string }
+        reason: { type: string, description: Alasan saja, nilai yang dicurigai tidak pernah ikut. }
+    ReviewDecision:
+      type: object
+      additionalProperties: false
+      required: [decision, note, by, at, merged_commit]
+      properties:
+        decision: { type: string, enum: [approved, rejected, revision] }
+        note: { type: string }
+        by: { type: string }
+        at: { type: string, format: date-time }
+        merged_commit: { type: [string, 'null'] }
+    Review:
+      type: object
+      additionalProperties: false
+      required: [task_id, state, message, project, branch, base, files, warnings, decisions, can_approve, blocker]
+      properties:
+        task_id: { type: string, format: uuid }
+        state: { type: string, enum: [waiting, pending, approved, rejected, unavailable], description: 'waiting: task belum selesai. pending: siap diputuskan. unavailable: git tidak bisa dibaca, alasannya di message.' }
+        message: { type: [string, 'null'] }
+        project: { type: [string, 'null'] }
+        branch: { type: string }
+        base: { type: [string, 'null'], description: Branch utama project saat review dibuka. }
+        files: { type: array, items: { $ref: '#/components/schemas/ReviewFile' } }
+        warnings: { type: array, items: { $ref: '#/components/schemas/ReviewWarning' } }
+        decisions: { type: array, items: { $ref: '#/components/schemas/ReviewDecision' } }
+        can_approve: { type: boolean }
+        blocker: { type: [string, 'null'], description: Alasan setuju belum bisa dilakukan. }
+    ReviewDiff:
+      type: object
+      additionalProperties: false
+      required: [path, diff, truncated, binary]
+      properties:
+        path: { type: string }
+        diff: { type: string }
+        truncated: { type: boolean }
+        binary: { type: boolean }
+    WorkflowStep:
+      type: object
+      additionalProperties: false
+      required: [id, title, body, agent, parent]
+      properties:
+        id: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,39}$' }
+        title: { type: string, minLength: 1, maxLength: 80 }
+        body: { type: string, description: Perintah untuk agent. Hasil langkah sebelumnya ditambahkan otomatis. }
+        agent: { type: [string, 'null'], enum: [claude, codex, antigravity, null] }
+        parent: { type: [string, 'null'], description: ID langkah sebelumnya. Tepat satu langkah di alur bernilai null. }
+    WorkflowInput:
+      type: object
+      required: [name, steps]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 60 }
+        description: { type: string, maxLength: 500 }
+        project: { type: [string, 'null'] }
+        steps: { type: array, minItems: 1, maxItems: 20, items: { $ref: '#/components/schemas/WorkflowStep' } }
+    WorkflowRunStatus: { type: string, enum: [running, completed, failed, cancelled] }
+    Workflow:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, project, steps, version, updated_at, last_run]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        project: { type: [string, 'null'] }
+        steps: { type: array, items: { $ref: '#/components/schemas/WorkflowStep' } }
+        version: { type: integer, minimum: 1 }
+        updated_at: { type: string, format: date-time }
+        last_run:
+          oneOf:
+            - { type: 'null' }
+            - { type: object, additionalProperties: false, required: [id, status, started_at], properties: { id: { type: string, format: uuid }, status: { $ref: '#/components/schemas/WorkflowRunStatus' }, started_at: { type: string } } }
+    WorkflowVersion:
+      type: object
+      additionalProperties: false
+      required: [version, note, by, created_at, step_count]
+      properties:
+        version: { type: integer, minimum: 1 }
+        note: { type: string }
+        by: { type: string }
+        created_at: { type: string, format: date-time }
+        step_count: { type: integer, minimum: 0 }
+    WorkflowRunStep:
+      type: object
+      additionalProperties: false
+      required: [step_id, title, status, task_id, task_status, detail]
+      properties:
+        step_id: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [pending, running, completed, failed, skipped, cancelled] }
+        task_id: { type: [string, 'null'], format: uuid }
+        task_status: { type: [string, 'null'], enum: [queued, running, blocked, completed, failed, cancelled, null], description: Status task saat ini. blocked berarti menunggu jawaban pemilik. }
+        detail: { type: string }
+    WorkflowRun:
+      type: object
+      additionalProperties: false
+      required: [id, workflow_id, name, version, status, by, started_at, finished_at, steps]
+      properties:
+        id: { type: string, format: uuid }
+        workflow_id: { type: string, format: uuid }
+        name: { type: string }
+        version: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/WorkflowRunStatus' }
+        by: { type: string }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+        steps: { type: array, items: { $ref: '#/components/schemas/WorkflowRunStep' } }
+    Module:
+      type: object
+      additionalProperties: false
+      required: [id, menu, provider, version, capabilities, note, enabled, status, message, checked_at, open_url]
+      properties:
+        id: { type: string }
+        menu: { type: string, enum: [ide, memory, note, agent-os, agent-worker] }
+        provider: { type: string }
+        version: { type: [string, 'null'] }
+        capabilities: { type: array, items: { type: string } }
+        note: { type: string }
+        enabled: { type: boolean }
+        status: { type: string, enum: [not_installed, online, degraded, offline, disabled] }
+        message: { type: [string, 'null'] }
+        checked_at: { type: [string, 'null'], format: date-time }
+        open_url: { type: [string, 'null'] }
+    Connection:
+      type: object
+      additionalProperties: false
+      required: [id, group, name, status, message, checked_at, hint]
+      properties:
+        id: { type: string }
+        group: { type: string, enum: [token, module, harness, machine] }
+        name: { type: string }
+        status: { type: string, enum: [connected, unverified, degraded, disconnected, not_configured, disabled] }
+        message: { type: [string, 'null'] }
+        checked_at: { type: [string, 'null'], format: date-time }
+        hint: { type: [string, 'null'] }
+    MemoryBank:
+      type: object
+      additionalProperties: false
+      required: [id, name, facts, documents, observations, last_write_at, pending_operations, failed_operations, pending_consolidation, failed_consolidation]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        facts: { type: integer }
+        documents: { type: [integer, 'null'] }
+        observations: { type: [integer, 'null'] }
+        last_write_at: { type: [string, 'null'] }
+        pending_operations: { type: [integer, 'null'] }
+        failed_operations: { type: [integer, 'null'] }
+        pending_consolidation: { type: [integer, 'null'] }
+        failed_consolidation: { type: [integer, 'null'] }
+    MemoryTag:
+      type: object
+      additionalProperties: false
+      required: [tag, count]
+      properties:
+        tag: { type: string }
+        count: { type: integer }
+    MemorySearch:
+      type: object
+      additionalProperties: false
+      required: [query, tags]
+      properties:
+        query: { type: string, minLength: 1, maxLength: 500 }
+        tags: { type: array, minItems: 1, maxItems: 10, items: { type: string, minLength: 1, maxLength: 100 } }
+        match: { type: string, enum: [any, all], default: any, description: any = salah satu tag, all = semua tag. Memory tanpa tag tidak ikut. }
+    MemoryResult:
+      type: object
+      additionalProperties: false
+      required: [id, text, type, tags, context, document_id, occurred_start, mentioned_at]
+      properties:
+        id: { type: string }
+        text: { type: string }
+        type: { type: [string, 'null'] }
+        tags: { type: array, items: { type: string } }
+        context: { type: [string, 'null'] }
+        document_id: { type: [string, 'null'] }
+        occurred_start: { type: [string, 'null'] }
+        mentioned_at: { type: [string, 'null'] }
+    MemorySearchResult:
+      type: object
+      additionalProperties: false
+      required: [results, took_ms]
+      properties:
+        results: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/MemoryResult' } }
+        took_ms: { type: integer }
+    Session:
+      type: object
+      additionalProperties: false
+      required: [id, worker, harness, state, task_id, task_title, last_output, seen_at]
+      properties:
+        id: { type: string }
+        worker: { type: string }
+        harness: { type: string }
+        state: { type: string, enum: [working, blocked, idle, offline] }
+        task_id: { type: [string, 'null'] }
+        task_title: { type: [string, 'null'] }
+        last_output: { type: string }
+        seen_at: { type: string, format: date-time }
+    Activity:
+      type: object
+      additionalProperties: false
+      required: [id, at, actor, action, target, detail, outcome]
+      properties:
+        id: { type: integer }
+        at: { type: string, format: date-time }
+        actor: { type: string }
+        action: { type: string }
+        target: { type: [string, 'null'] }
+        detail: { type: [string, 'null'] }
+        outcome: { type: string, enum: [ok, denied, error] }
+    Client:
+      type: object
+      additionalProperties: false
+      required: [id, name, scopes, created_at, last_used_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        scopes: { type: array, items: { $ref: '#/components/schemas/Scope' } }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, 'null'], format: date-time }
+    Overview:
+      type: object
+      additionalProperties: false
+      required: [counts, blocked, running, modules, sessions]
+      properties:
+        counts: { type: object, required: [queued, running, blocked, completed, failed, cancelled], properties: { queued: { type: integer }, running: { type: integer }, blocked: { type: integer }, completed: { type: integer }, failed: { type: integer }, cancelled: { type: integer } } }
+        blocked: { type: array, items: { $ref: '#/components/schemas/Task' } }
+        running: { type: array, items: { $ref: '#/components/schemas/Task' } }
+        modules: { type: array, items: { $ref: '#/components/schemas/Module' } }
+        sessions: { type: array, items: { $ref: '#/components/schemas/Session' } }
+    SecretKind: { type: string, enum: [api_key, env, token, password, ssh_key] }
+    Secret:
+      type: object
+      additionalProperties: false
+      required: [id, project, name, kind, note, version, updated_by, updated_at]
+      properties: { id: { type: string, format: uuid }, project: { type: string }, name: { type: string }, kind: { $ref: '#/components/schemas/SecretKind' }, note: { type: string }, version: { type: integer }, updated_by: { type: string }, updated_at: { type: string, format: date-time } }
+    SecretRequest:
+      type: object
+      additionalProperties: false
+      required: [id, client, action, project, names, reason, status, once, expires_at, created_at, decided_at]
+      properties: { id: { type: string, format: uuid }, client: { type: string }, action: { type: string, enum: [read, push] }, project: { type: string }, names: { type: array, items: { type: string } }, reason: { type: string }, status: { type: string, enum: [pending, approved, denied, used, saved, expired] }, once: { type: [boolean, 'null'] }, expires_at: { type: string, format: date-time }, created_at: { type: string, format: date-time }, decided_at: { type: [string, 'null'], format: date-time } }
+    Machine:
+      type: object
+      additionalProperties: false
+      required: [id, name, host, port, username, secret_id, secret_name, fingerprint, status, message, seen_fingerprint, checked_at, uptime, memory, disk, logins]
+      properties: { id: { type: string, format: uuid }, name: { type: string }, host: { type: string }, port: { type: integer }, username: { type: string }, secret_id: { type: string }, secret_name: { type: string }, fingerprint: { type: [string, 'null'] }, status: { type: string, enum: [unchecked, online, offline, untrusted] }, message: { type: [string, 'null'] }, seen_fingerprint: { type: [string, 'null'] }, checked_at: { type: [string, 'null'], format: date-time }, uptime: { type: [string, 'null'] }, memory: { type: [string, 'null'] }, disk: { type: [string, 'null'] }, logins: { type: array, items: { type: string } } }
+    Library:
+      type: object
+      additionalProperties: false
+      required: [skills, plugins, tools]
+      properties:
+        skills: { type: array, items: { type: object, additionalProperties: false, required: [name, description, problem], properties: { name: { type: string }, description: { type: string }, problem: { type: [string, 'null'] } } } }
+        plugins: { type: array, items: { type: object, additionalProperties: false, required: [name, description, harnesses, problem], properties: { name: { type: string }, description: { type: string }, harnesses: { type: array, items: { type: string } }, problem: { type: [string, 'null'] } } } }
+        tools: { type: array, items: { type: object, additionalProperties: false, required: [name, description, needs, problem], properties: { name: { type: string }, description: { type: string }, needs: { type: array, items: { type: string } }, problem: { type: [string, 'null'] } } } }
+    Container: { type: object, additionalProperties: false, required: [name, image, status], properties: { name: { type: string }, image: { type: string }, status: { type: string } } }
+    Terminal: { type: object, additionalProperties: false, required: [id, name, machine_id, machine, container, live, created_at], properties: { id: { type: string }, name: { type: string }, machine_id: { type: string }, machine: { type: string }, container: { type: [string, 'null'] }, live: { type: boolean }, created_at: { type: string, format: date-time } } }
+    ComposeReview: { type: object, additionalProperties: false, required: [services, risks], properties: { services: { type: array, items: { type: string } }, risks: { type: array, items: { type: string } } } }
+    Deployment:
+      type: object
+      additionalProperties: false
+      required: [id, project, machine, source, repo, branch, public, domain, push_repo, auto_deploy, task_id, status, question, result, error, created_at]
+      properties: { id: { type: string }, project: { type: string }, machine: { type: string }, source: { type: string, enum: [github, compose] }, repo: { type: [string, 'null'] }, branch: { type: [string, 'null'] }, public: { type: boolean }, domain: { type: [string, 'null'] }, push_repo: { type: [string, 'null'] }, auto_deploy: { type: boolean }, task_id: { type: string }, status: { $ref: '#/components/schemas/TaskStatus' }, question: { type: [string, 'null'] }, result: { type: [string, 'null'] }, error: { type: [string, 'null'] }, created_at: { type: string, format: date-time } }
+    Folder:
+      type: object
+      additionalProperties: false
+      required: [path, entries, truncated]
+      properties: { path: { type: string }, truncated: { type: boolean }, entries: { type: array, items: { type: object, required: [name, type, size, modified_at, mode], properties: { name: { type: string }, type: { type: string, enum: [folder, file, link] }, size: { type: integer }, modified_at: { type: string, format: date-time }, mode: { type: string } } } } }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: object, required: [code, message, request_id], properties: { code: { type: string, enum: [bad_request, unauthorized, forbidden, not_found, conflict, rate_limited, internal, unavailable] }, message: { type: string }, request_id: { type: string } } }

@@ -1,0 +1,1 @@
+{ "id": "memory-hindsight", "menu": "memory", "provider": "Hindsight", "version": null, "capabilities": ["memory.recall"], "healthUrlEnv": "MEMORY_HEALTH_URL", "openUrlEnv": "MEMORY_OPEN_URL", "note": "Berjalan di VPS Google Cloud dan dihubungkan lewat Tailscale. Dashboard hanya membaca: bank, tag, dan pencarian dengan filter tag." }

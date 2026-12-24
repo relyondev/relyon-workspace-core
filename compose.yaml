@@ -1,0 +1,53 @@
+# Port hanya terbuka di localhost server. Akses dari luar lewat Tailscale, bukan Traefik.
+# Di server: docker compose up -d --no-build (image dari GHCR, versi di IMAGE_TAG).
+name: workspace-core
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: workspace
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi di .env}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck: { test: [CMD-SHELL, pg_isready -U postgres -d workspace], interval: 5s, timeout: 3s, retries: 20 }
+    mem_limit: 384m
+  gateway:
+    image: ghcr.io/relyondev/relyon-workspace-gateway:${IMAGE_TAG:-local}
+    build: { context: ., dockerfile: services/gateway/Dockerfile }
+    restart: unless-stopped
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/workspace
+      OWNER_PASSWORD: ${OWNER_PASSWORD:?isi di .env}
+      SECRETS_KEY: ${SECRETS_KEY:?isi di .env}
+      LIBRARY_DIR: /library
+      INSECURE_COOKIE: ${INSECURE_COOKIE:-}
+      # Hindsight di server Google, lewat tailnet (http://<IP Tailscale>:8888). Kosong = Memory tampil "belum terhubung".
+      # MEMORY_HEALTH_URL biasanya HINDSIGHT_URL + /health. Isi di .env server, bukan di sini.
+      HINDSIGHT_URL: ${HINDSIGHT_URL:-}
+      MEMORY_HEALTH_URL: ${MEMORY_HEALTH_URL:-}
+    volumes: ["${AGENT_WORKSPACE:-./agent-workspace}/library:/library:ro"]
+    # Supaya server tempat Docker ini berjalan bisa ditambah sebagai Machine.
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:4100:4100"]
+    healthcheck: { test: [CMD, wget, -qO-, "http://127.0.0.1:4100/health"], interval: 10s, timeout: 3s, retries: 6 }
+    mem_limit: 256m
+  dashboard:
+    image: ghcr.io/relyondev/relyon-workspace-dashboard:${IMAGE_TAG:-local}
+    build: { context: ., dockerfile: apps/dashboard/Dockerfile }
+    restart: unless-stopped
+    depends_on: { gateway: { condition: service_healthy } }
+    environment: { GATEWAY_URL: "http://gateway:4100" }
+    ports: ["127.0.0.1:3000:3000"]
+    healthcheck: { test: [CMD, wget, -qO-, "http://127.0.0.1:3000/login"], interval: 15s, timeout: 5s, retries: 6 }
+    mem_limit: 384m
+  mock-worker:
+    image: node:22-alpine
+    profiles: [demo]
+    restart: unless-stopped
+    command: node /worker.mjs
+    environment: { GATEWAY_URL: "http://gateway:4100", WORKER_TOKEN: "${WORKER_TOKEN:-}" }
+    volumes: ["./services/mock/worker.mjs:/worker.mjs:ro"]
+    mem_limit: 96m
+volumes:
+  postgres-data:

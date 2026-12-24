@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+[allowlist]
+description = "Nilai dummy di tes"
+regexTarget = "line"
+regexes = ['''rahasia-dummy-\d+''', '''TESTSECRET123''', '''zk_live_abc123''', '''xoxb-very-secret-9876''', '''pertanyaan-rahasia-unik-123''', '''abcdefghijkl1234''']

@@ -1,0 +1,15 @@
+{
+  "name": "relyon-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "workspaces": ["services/gateway", "services/mock", "apps/dashboard"],
+  "scripts": {
+    "gen": "openapi-typescript contracts/openapi.yaml -o apps/dashboard/lib/contract.d.ts",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test -w services/gateway",
+    "build": "npm run build -w services/gateway && npm run build -w apps/dashboard"
+  },
+  "devDependencies": { "openapi-typescript": "^7", "typescript": "^5" }
+}

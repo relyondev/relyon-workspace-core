@@ -1,0 +1,1 @@
+{ "id": "agentos-agenticos", "menu": "agent-os", "provider": "AgenticOS", "version": null, "capabilities": ["a2a.message"], "healthUrlEnv": "AGENTOS_HEALTH_URL", "openUrlEnv": "AGENTOS_OPEN_URL", "note": "Ditahan: butuh host 4 vCPU dan 8 GB RAM." }

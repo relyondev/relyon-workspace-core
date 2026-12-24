@@ -1,0 +1,12 @@
+[Unit]
+Description=Bridge task Workspace ke Paseo
+After=paseo.service
+Wants=paseo.service
+[Service]
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=%h/.config/workspace/bridge.env
+ExecStart=/usr/bin/node /docker/workspace-core/services/bridge/bridge.mjs
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=default.target

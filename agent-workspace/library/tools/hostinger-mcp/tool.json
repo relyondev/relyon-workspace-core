@@ -1,0 +1,1 @@
+{ "description": "MCP resmi Hostinger: VPS, domain, dan DNS. Butuh paket @hostinger/mcp terpasang global.", "command": ["./run.sh"], "secrets": { "project": "integrasi", "names": ["HOSTINGER_API_TOKEN"] } }
