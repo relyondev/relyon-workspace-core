@@ -34,7 +34,7 @@ const TOKENS: [string, RegExp][] = [
   ['API key', /\bsk-[A-Za-z0-9_-]{20,}\b/g],
   ['token Slack', /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g],
 ];
-const ASSIGNED = /\b(password|passwd|secret|api[_-]?key|token)\b\s*[:=]\s*['"]?[A-Za-z0-9/+_.-]{12,}/i;
+export const ASSIGNED = /\b(password|passwd|secret|api[_-]?key|token)\b\s*[:=]\s*['"]?[A-Za-z0-9/+_.-]{12,}/i;
 const MASK = '«disamarkan»';
 
 export function maskSecrets(text: string): string {

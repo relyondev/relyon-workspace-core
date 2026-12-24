@@ -26,7 +26,8 @@ ajv.addSchema({ $id: 'spec', ...spec });
 // --- Hindsight palsu -------------------------------------------------------------------------------------------
 type Seen = { method: string; url: string; body: any };
 const seen: Seen[] = [];
-const fake = { recallDelayMs: 0, recallStatus: 200, statsFail: false, redirect: false };
+const shared: any[] = [];
+const fake = { retainFail: false, listDelayMs: 0, recallDelayMs: 0, recallStatus: 200, statsFail: false, redirect: false };
 let server: Server; let fakeUrl = '';
 const BANKS = [{ bank_id: 'relyon', name: 'relyon', fact_count: 3 }, { bank_id: 'UniBank - Relyon', name: 'UniBank - Relyon', fact_count: 0 }];
 
@@ -47,6 +48,14 @@ function startFake(): Promise<void> {
     if (path === '/v1/default/banks/relyon/memories/list') { const o = Number(new URL(url, 'http://x').searchParams.get('offset')); return json(200, { items: FACTS.slice(o, o + 4), total: FACTS.length }); }
     if (path === '/v1/default/banks/relyon/memories/a1') return json(200, { id: 'a1', chunk_id: 'c2' });
     if (path === '/v1/default/banks/relyon/documents/dok%2Fa1.md/chunks') return json(200, { items: [{ chunk_id: 'c1', chunk_text: 'lain' }, { chunk_id: 'c2', chunk_text: 'Paragraf asli soal backup' }] });
+    // Bank bersama: simpan, daftar, dan hapus sungguhan di memori tes.
+    if (path === '/v1/default/banks/bersama/memories' && req.method === 'POST') {
+      if (fake.retainFail) return json(500, { detail: 'RAHASIA-DARI-UPSTREAM' });
+      for (const i of JSON.parse(raw).items) shared.push(fact(`s${shared.length}`, i.content, { tags: i.tags, document_id: i.document_id }));
+      return json(200, { success: true, bank_id: 'bersama', items_count: 1, async: false });
+    }
+    if (path === '/v1/default/banks/bersama/memories/list') { if (fake.listDelayMs) await new Promise((r) => setTimeout(r, fake.listDelayMs)); return json(200, { items: shared, total: shared.length }); }
+    if (path.startsWith('/v1/default/banks/bersama/documents/') && req.method === 'DELETE') { const id = decodeURIComponent(path.split('/').at(-1)!); shared.splice(0, shared.length, ...shared.filter((f) => f.document_id !== id)); return json(200, { success: true }); }
     const m = /^\/v1\/default\/banks\/([^/]+)\/(stats|tags|memories\/recall)$/.exec(path);
     if (!m) return json(404, { detail: 'tidak ada' });
     const bank = decodeURIComponent(m[1]!);
@@ -72,7 +81,7 @@ const calls = (re: RegExp) => seen.filter((s) => re.test(s.url));
 
 beforeAll(startFake);
 afterAll(() => { server.close(); });
-beforeEach(() => { seen.length = 0; Object.assign(fake, { recallDelayMs: 0, recallStatus: 200, statsFail: false, redirect: false }); });
+beforeEach(() => { seen.length = 0; shared.length = 0; Object.assign(fake, { retainFail: false, listDelayMs: 0, recallDelayMs: 0, recallStatus: 200, statsFail: false, redirect: false }); });
 
 // --- klien Hindsight -------------------------------------------------------------------------------------------
 describe('klien Hindsight', () => {
@@ -290,6 +299,83 @@ describe('API memory', () => {
   it('graf, drift, dan sumber juga hanya untuk pemilik', async () => {
     const token = (await api('POST', '/clients', { body: { name: 'baca', scopes: ['tasks:read', 'tasks:write', 'tasks:work'] } })).data.token;
     for (const [m, x] of [['GET', 'find?q=backup'], ['GET', 'memories/a1/source'], ['GET', 'graph'], ['GET', 'drift'], ['POST', 'drift/judge']] as const) expect((await api(m, `/memory/banks/relyon/${x}`, { token })).status, x).toBe(403);
+  });
+
+  describe('memory bersama', () => {
+    let work = '';
+    const until = async (fn: () => Promise<boolean>) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 20)); } throw new Error('tidak tercapai'); };
+    const saves = async () => (await api('GET', '/memory/saves')).data.saves;
+    const claim = async (title: string, body: string, project?: string) => { await api('POST', '/tasks', { body: { title, body, ...(project && { project }) } }); return (await api('POST', '/worker/claim', { token: work })).data; };
+    const finish = (id: string, result: string, agent: string) => api('POST', `/tasks/${id}/report`, { token: work, body: { status: 'completed', result, agent } });
+    beforeEach(async () => {
+      gw = await build({ HINDSIGHT_URL: fakeUrl, MEMORY_BANK: 'bersama' }); await login();
+      await db.query('truncate tasks, memory_saves, clients cascade');
+      work = (await api('POST', '/clients', { body: { name: 'worker', scopes: ['tasks:work'] } })).data.token;
+    });
+
+    it('catatan dari Codex ditemukan Claude Code, dengan harness, project, dan sumbernya', async () => {
+      const a = await claim('Pilih antrean', 'Bandingkan dua pilihan', 'demo');
+      expect(a.memory).toContain('INGAT keputusan:');
+      await finish(a.task.id, 'INGAT keputusan: Antrean pesanan toko memakai Postgres, bukan Redis\nSelesai.', 'codex');
+      await until(async () => (await saves()).length === 1);
+      expect((await saves())[0]).toMatchObject({ by: 'codex', project: 'demo', kind: 'keputusan', status: 'saved', task_id: a.task.id, text: 'Antrean pesanan toko memakai Postgres, bukan Redis' });
+      expect(shared[0].tags).toEqual(['demo', 'project:demo', 'agent:codex', 'kind:keputusan', 'source:workspace']);
+      const b = await claim('Tambah antrean pesanan', 'Buat worker untuk pesanan toko', 'demo');
+      expect(b.memory).toContain('Antrean pesanan toko memakai Postgres, bukan Redis (sumber: codex, workspace/demo/');
+      // Isi memory tidak ikut tersimpan di task, yang bisa dibaca client lain.
+      expect(JSON.stringify((await api('GET', `/tasks/${b.task.id}`)).data)).not.toContain('Redis');
+    });
+
+    it('secret palsu ditolak: tidak sampai ke Hindsight, dan isinya tidak tercatat di riwayat atau activity', async () => {
+      const value = `kucing${987654}`;
+      const { task } = await claim('Cek server', 'x', 'demo');
+      await finish(task.id, `INGAT fakta: Password server demo adalah ${value}\nINGAT fakta: Server demo memakai Debian 12\nSelesai`, 'claude');
+      await until(async () => (await saves()).length === 2);
+      expect((await saves()).map((s: any) => [s.status, s.reason]).sort()).toEqual([['rejected', 'Mirip secret'], ['saved', '']]);
+      expect(JSON.stringify(seen)).not.toContain(value);
+      expect(JSON.stringify(await saves())).not.toContain(value);
+      expect(JSON.stringify((await api('GET', '/activity')).data.activity.filter((x: any) => x.action.startsWith('memory.')))).not.toContain(value);
+    });
+
+    it('task tanpa project tidak menyimpan apa pun, dan yang sama tidak disimpan dua kali', async () => {
+      const { task, memory } = await claim('Tanya', 'x');
+      expect(memory).toBeNull();
+      await finish(task.id, 'INGAT fakta: Kantor demo punya dua lantai', 'claude');
+      const again = { project: 'demo', kind: 'fakta', text: 'Kantor demo punya dua lantai' };
+      expect((await api('POST', '/memory/notes', { body: again })).status).toBe(201);
+      expect((await api('POST', '/memory/notes', { body: again })).status).toBe(400);
+      expect(shared).toHaveLength(1);
+    });
+
+    it('Hindsight yang gagal atau lambat tidak menahan task', async () => {
+      fake.retainFail = true;
+      const { task } = await claim('Satu', 'x', 'demo');
+      expect((await finish(task.id, 'INGAT fakta: Server demo memakai Debian 12', 'claude')).data.status).toBe('completed');
+      await until(async () => (await saves()).length === 1);
+      expect((await saves())[0]).toMatchObject({ status: 'failed', reason: 'Hindsight tidak bisa menyimpan' });
+      gw = await build({ HINDSIGHT_URL: fakeUrl, MEMORY_BANK: 'bersama' }); await login();
+      fake.listDelayMs = 6000;
+      const started = Date.now();
+      expect((await claim('Dua', 'x', 'demo')).task.title).toBe('Dua');
+      expect(Date.now() - started).toBeLessThan(5000);
+    }, 15_000);
+
+    it('scope dipisah, client hanya melihat yang boleh dibagi, dan hanya pemilik yang menghapus', async () => {
+      const make = async (name: string, scopes: string[]) => (await api('POST', '/clients', { body: { name, scopes } })).data.token;
+      const [read, write] = [await make('pembaca', ['memory:read']), await make('codex-pc', ['memory:write'])];
+      const note = { project: 'demo', kind: 'fakta', text: 'Server demo memakai Debian 12' };
+      expect((await api('POST', '/memory/notes', { token: read, body: note })).status).toBe(403);
+      expect((await api('POST', '/memory/notes', { token: write, body: note })).status).toBe(201);
+      expect((await api('GET', '/memory/notes?q=debian', { token: write })).status).toBe(403);
+      shared.push({ ...shared[0], id: 'p', text: 'Debian di rumah', tags: ['private-context'], document_id: 'p' }, { ...shared[0], id: 'e', text: 'Debian milik budi@contoh.test', document_id: 'e' });
+      const found = (await api('GET', '/memory/notes?q=debian&project=demo', { token: read })).data.notes;
+      expect(found).toMatchObject([{ text: note.text, project: 'demo', agent: 'codex-pc' }]);
+      const id = (await saves())[0].id;
+      for (const token of [read, write, work]) { expect((await api('GET', '/memory/saves', { token })).status).toBe(403); expect((await api('DELETE', `/memory/saves/${id}`, { token })).status).toBe(403); }
+      expect((await api('DELETE', `/memory/saves/${id}`)).status).toBe(200);
+      expect((await saves())[0]).toMatchObject({ status: 'deleted', text: null });
+      expect(shared.some((f) => f.text === note.text)).toBe(false);
+    });
   });
 
   it('bank yang tidak ada menjadi 404, dan Hindsight yang mati atau belum dihubungkan menjadi 503 yang jelas', async () => {

@@ -16,6 +16,7 @@ import { handleMcp } from './mcp.js';
 import { createMemory } from './memory.js';
 import { createModules, type Manifest } from './modules.js';
 import { createDeployments, reviewCompose } from './deployments.js';
+import { NOTE_KINDS, PROJECT_TAG, createNotes } from './notes.js';
 import { createReviews, type Exec } from './reviews.js';
 import { createRuntime } from './runtime.js';
 import { createSchedules } from './schedules.js';
@@ -44,6 +45,7 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
   const deployments = createDeployments(db, tasks, log);
   const library = createLibrary(opts.libraryDir);
   const memory = createMemory({ baseUrl: (opts.env ?? process.env).HINDSIGHT_URL }, log);
+  const notes = createNotes(db, memory, log, (opts.env ?? process.env).MEMORY_BANK || undefined);
   const schedules = createSchedules(db, tasks, machines, log);
   const workflows = createWorkflows(db, tasks, log);
   const usage = createUsage(db);
@@ -225,16 +227,20 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
     const text = z.string().trim().min(1).max(50000);
     const report = await body(c, z.discriminatedUnion('status', [
       z.object({ status: z.literal('blocked'), question: text }),
-      z.object({ status: z.literal('completed'), result: text }),
+      z.object({ status: z.literal('completed'), result: text, agent: z.enum(AGENTS).optional() }),
       z.object({ status: z.literal('failed'), error: text }),
     ]));
-    return c.json(await tasks.report(uuid(c), name, report));
+    const task = await tasks.report(uuid(c), name, report);
+    // Di belakang layar: laporan agent tidak menunggu Hindsight.
+    if (report.status === 'completed') void notes.fromTask(task, report.agent ?? task.agent ?? name).catch((err) => console.error(c.get('requestId'), err));
+    return c.json(task);
   });
 
   app.post('/api/v1/worker/claim', async (c) => {
     const name = await worker(c);
     const want = await body(c, z.object({ agents: z.array(z.enum(AGENTS)).min(1).optional(), resume_only: z.boolean().optional() }), {});
-    return c.json({ task: await tasks.claim(name, want.agents, want.resume_only) });
+    const task = await tasks.claim(name, want.agents, want.resume_only);
+    return c.json({ task, memory: task && !task.answer ? await notes.brief(task).catch(() => null) : null });
   });
   app.post('/api/v1/worker/heartbeat', async (c) => {
     const name = await worker(c);
@@ -262,7 +268,21 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
     return c.json({ connections: judgeConnections({ secrets, modules: mods, sessions, machines: hosts }) });
   });
 
-  // Memory pribadi: hanya pemilik, hanya baca. Client harness punya konektor Hindsight sendiri.
+  // Memory bersama: client dengan scope memory hanya melihat catatan yang lolos aturan simpan.
+  const noteProject = z.string().regex(PROJECT_TAG, 'pakai huruf kecil, angka, dan tanda hubung');
+  app.get('/api/v1/memory/notes', async (c) => {
+    await need(c, 'memory:read');
+    const q = query(c, z.object({ q: z.string().trim().min(2).max(500), project: noteProject.optional() }));
+    return c.json({ notes: await notes.find(q.q, q.project) });
+  });
+  app.post('/api/v1/memory/notes', async (c) => {
+    const a = await need(c, 'memory:write');
+    return c.json(await notes.save(await body(c, z.object({ project: noteProject, kind: z.enum(NOTE_KINDS), text: z.string().max(5000) })), a.name), 201);
+  });
+  app.get('/api/v1/memory/saves', async (c) => { await owner(c); return c.json({ saves: await notes.list() }); });
+  app.delete('/api/v1/memory/saves/:id', async (c) => { const a = await owner(c); await notes.remove(uuid(c), a.name); return c.json({ ok: true }); });
+
+  // Isi bank selengkapnya: hanya pemilik.
   app.get('/api/v1/memory/banks', async (c) => { await owner(c); return c.json({ banks: await memory.banks() }); });
   app.get('/api/v1/memory/banks/:bank/tags', async (c) => { await owner(c); return c.json({ tags: await memory.tags(c.req.param('bank')) }); });
   // Pencarian kata, graf, dan drift dihitung dari potret bank. Hindsight hanya dibaca.
@@ -524,7 +544,7 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
       throw new AppError('unauthorized', 'MCP butuh token client.');
     }
     if (c.req.method !== 'POST') return c.body(null, 405, { allow: 'POST' });
-    return handleMcp(c.req.raw, actor, { tasks, modules, runtime, machines, vault, library, log });
+    return handleMcp(c.req.raw, actor, { tasks, modules, runtime, machines, vault, library, notes, log });
   });
 
   return { app, modules, auth, vault, machines, terminals, schedules, workflows };

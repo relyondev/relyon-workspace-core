@@ -26,6 +26,7 @@ services:
       # MEMORY_HEALTH_URL biasanya HINDSIGHT_URL + /health. Isi di .env server, bukan di sini.
       HINDSIGHT_URL: ${HINDSIGHT_URL:-}
       MEMORY_HEALTH_URL: ${MEMORY_HEALTH_URL:-}
+      MEMORY_BANK: ${MEMORY_BANK:-relyon}
     volumes: ["${AGENT_WORKSPACE:-./agent-workspace}/library:/library:ro"]
     # Supaya server tempat Docker ini berjalan bisa ditambah sebagai Machine.
     extra_hosts: ["host.docker.internal:host-gateway"]

@@ -25,6 +25,18 @@ export function findFacts(facts: Fact[], query: string, tags: string[] = [], lim
   }).sort((x, y) => y.score - x.score || x.f.id.localeCompare(y.f.id)).slice(0, limit).map((x) => x.f);
 }
 
+/** Untuk prompt panjang: catatan yang berbagi beberapa kata jarang dengan teksnya. Tidak perlu semua kata cocok. */
+export function relevantFacts(facts: Fact[], text: string, limit = 5, minShared = 2): Fact[] {
+  const terms = new Set(words(text).filter((w) => w.length > 2 && !STOP.has(w)));
+  const items = facts.map((f) => ({ f, own: new Set(words(f.text)) }));
+  const spread = new Map([...terms].map((t) => [t, items.filter((x) => x.own.has(t)).length]));
+  const rare = Math.max(5, facts.length * 0.03);
+  return items.map(({ f, own }) => {
+    const hit = [...terms].filter((t) => own.has(t) && spread.get(t)! <= rare);
+    return { f, hits: hit.length, score: hit.reduce((n, t) => n + Math.log(1 + facts.length / spread.get(t)!), 0) / Math.sqrt(8 + own.size) };
+  }).filter((x) => x.hits >= minShared).sort((a, b) => b.score - a.score || a.f.id.localeCompare(b.f.id)).slice(0, limit).map((x) => x.f);
+}
+
 // --- graf -----------------------------------------------------------------------------------------------------
 // Tag yang menjelaskan jenis catatan, bukan nama project.
 const GENERIC = new Set(['memory', 'template', 'technical', 'projects', 'persona', 'preferences', 'personal', 'internal', 'billing', 'design-system', 'knowledge-base', 'private-context', 'private-work', 'attachment-reference']);

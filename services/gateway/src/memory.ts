@@ -4,7 +4,7 @@ import type { Fact } from './knowledge.js';
 import { maskSecrets } from './reviews.js';
 
 /**
- * Akses baca saja ke Hindsight. Hanya GET, serta satu POST recall (membaca, tidak menulis).
+ * Akses ke Hindsight. Semuanya membaca, kecuali retain dan forget, yang hanya dipanggil notes.ts setelah aturan simpan.
  * Pencarian wajib memakai tag: tanpa tag, rerank di CPU server Google makan 85-93 detik, dan proxy dashboard memutus di 60 detik.
  */
 export const BANK_ID = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,99}$/u;
@@ -163,6 +163,17 @@ export function createMemory(
     return { fact, excerpt, from };
   }
 
-  return { banks, tags, search, facts, source, configured: Boolean(base) };
+  /** Teks disimpan utuh (strategi chunks), bukan diekstrak LLM: LLM lokal lambat dan sering timeout. */
+  async function retain(bank: string, item: { content: string; document_id: string; context: string; tags: string[]; entities: { text: string }[]; metadata: Record<string, string> }) {
+    const data = await call(`${bankPath(bank)}/memories`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: [{ ...item, strategy: 'arsip-utuh' }], async: false }) }, 30_000);
+    if (data.success !== true) throw new AppError('unavailable', 'Hindsight tidak menyimpan catatan ini.');
+    shots.delete(bank);
+  }
+  async function forget(bank: string, documentId: string) {
+    await call(`${bankPath(bank)}/documents/${encodeURIComponent(documentId)}`, { method: 'DELETE' }, 30_000).catch((err) => { if (!(err instanceof AppError && err.code === 'not_found')) throw err; });
+    shots.delete(bank);
+  }
+
+  return { banks, tags, search, facts, source, retain, forget, configured: Boolean(base) };
 }
 export type Memory = ReturnType<typeof createMemory>;

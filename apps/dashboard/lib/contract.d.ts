@@ -754,6 +754,8 @@ export interface paths {
                         /** @constant */
                         status: "completed";
                         result: string;
+                        /** @enum {string} */
+                        agent?: "claude" | "codex" | "antigravity";
                     } | {
                         /** @constant */
                         status: "failed";
@@ -805,6 +807,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             task: components["schemas"]["Task"] | null;
+                            /** @description Catatan relevan dan aturan simpan untuk ditambahkan ke prompt agent */
+                            memory: string | null;
                         };
                     };
                 };
@@ -1008,6 +1012,158 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memory/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Scope memory:read. Mencari catatan bersama. Catatan privat dan yang memuat secret atau data pelanggan tidak ikut. */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                    project?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Hasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            notes: components["schemas"]["Note"][];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** @description Scope memory:write. Menyimpan satu keputusan atau fakta project. Secret, data pelanggan, dan urusan pribadi ditolak dengan 400. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        project: string;
+                        /** @enum {string} */
+                        kind: "keputusan" | "fakta";
+                        text: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Tersimpan */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            document_id: string;
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memory/saves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pemilik saja. Riwayat simpan dari agent */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Riwayat */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            saves: components["schemas"]["MemorySave"][];
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memory/saves/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Pemilik saja. Menghapus catatan ini dari Hindsight secara permanen */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Ok"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -3805,7 +3961,7 @@ export interface components {
         /** @enum {string} */
         TaskStatus: "queued" | "running" | "blocked" | "completed" | "failed" | "cancelled";
         /** @enum {string} */
-        Scope: "tasks:read" | "tasks:write" | "tasks:work" | "modules:read" | "activity:read" | "secrets:request" | "machines:read" | "library:read";
+        Scope: "tasks:read" | "tasks:write" | "tasks:work" | "modules:read" | "activity:read" | "secrets:request" | "machines:read" | "library:read" | "memory:read" | "memory:write";
         Task: {
             /** Format: uuid */
             id: string;
@@ -4084,6 +4240,28 @@ export interface components {
                 task_id: string;
                 status: components["schemas"]["TaskStatus"];
             };
+        };
+        Note: {
+            text: string;
+            project: string | null;
+            agent: string | null;
+            document_id: string | null;
+            at: string | null;
+        };
+        MemorySave: {
+            id: string;
+            task_id: string | null;
+            by: string;
+            project: string;
+            /** @enum {string} */
+            kind: "keputusan" | "fakta";
+            document_id: string | null;
+            /** @enum {string} */
+            status: "saved" | "rejected" | "failed" | "deleted";
+            /** @description Alasan tanpa potongan teks yang ditolak */
+            reason: string;
+            at: string;
+            text: string | null;
         };
         WorkflowStep: {
             id: string;

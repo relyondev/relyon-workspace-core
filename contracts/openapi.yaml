@@ -97,11 +97,11 @@ paths:
             schema:
               oneOf:
                 - { type: object, required: [status, question], properties: { status: { const: blocked }, question: { type: string } } }
-                - { type: object, required: [status, result], properties: { status: { const: completed }, result: { type: string } } }
+                - { type: object, required: [status, result], properties: { status: { const: completed }, result: { type: string }, agent: { type: string, enum: [claude, codex, antigravity] } } }
                 - { type: object, required: [status, error], properties: { status: { const: failed }, error: { type: string } } }
       responses: { '200': { $ref: '#/components/responses/Task' }, '409': { $ref: '#/components/responses/Error' } }
   /api/v1/worker/claim:
-    post: { requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { agents: { type: array, items: { type: string, enum: [claude, codex, antigravity] } }, resume_only: { type: boolean } } } } } }, responses: { '200': { description: Task berikutnya atau null, content: { application/json: { schema: { type: object, required: [task], properties: { task: { oneOf: [{ $ref: '#/components/schemas/Task' }, { type: 'null' }] } } } } } } } }
+    post: { requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { agents: { type: array, items: { type: string, enum: [claude, codex, antigravity] } }, resume_only: { type: boolean } } } } } }, responses: { '200': { description: Task berikutnya atau null, content: { application/json: { schema: { type: object, required: [task, memory], properties: { task: { oneOf: [{ $ref: '#/components/schemas/Task' }, { type: 'null' }] }, memory: { type: [string, 'null'], description: Catatan relevan dan aturan simpan untuk ditambahkan ke prompt agent } } } } } } } }
   /api/v1/worker/heartbeat:
     post:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [id, harness, state], properties: { id: { type: string }, harness: { type: string }, state: { enum: [working, blocked, idle] }, task_id: { type: [string, 'null'] }, last_output: { type: string } } } } } }
@@ -120,6 +120,20 @@ paths:
     get:
       description: Hanya pemilik. Status koneksi ke layanan luar, harness, dan machine. Nilai secret tidak pernah ikut.
       responses: { '200': { description: Koneksi, content: { application/json: { schema: { type: object, required: [connections], properties: { connections: { type: array, items: { $ref: '#/components/schemas/Connection' } } } } } } } }
+  /api/v1/memory/notes:
+    get:
+      description: Scope memory:read. Mencari catatan bersama. Catatan privat dan yang memuat secret atau data pelanggan tidak ikut.
+      parameters: [{ name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 500 } }, { name: project, in: query, schema: { type: string } }]
+      responses: { '200': { description: Hasil, content: { application/json: { schema: { type: object, additionalProperties: false, required: [notes], properties: { notes: { type: array, items: { $ref: '#/components/schemas/Note' } } } } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } }
+    post:
+      description: Scope memory:write. Menyimpan satu keputusan atau fakta project. Secret, data pelanggan, dan urusan pribadi ditolak dengan 400.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [project, kind, text], properties: { project: { type: string }, kind: { type: string, enum: [keputusan, fakta] }, text: { type: string } } } } } }
+      responses: { '201': { description: Tersimpan, content: { application/json: { schema: { type: object, required: [document_id], properties: { document_id: { type: string } } } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } }
+  /api/v1/memory/saves:
+    get: { description: Pemilik saja. Riwayat simpan dari agent, responses: { '200': { description: Riwayat, content: { application/json: { schema: { type: object, additionalProperties: false, required: [saves], properties: { saves: { type: array, items: { $ref: '#/components/schemas/MemorySave' } } } } } } }, '403': { $ref: '#/components/responses/Error' } } }
+  /api/v1/memory/saves/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    delete: { description: Pemilik saja. Menghapus catatan ini dari Hindsight secara permanen, responses: { '200': { $ref: '#/components/responses/Ok' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } } }
   /api/v1/memory/banks:
     get:
       description: Hanya pemilik. Bank memory di Hindsight beserta statistiknya. Hanya baca. 503 kalau Hindsight belum dihubungkan atau tidak menjawab.
@@ -356,7 +370,7 @@ components:
     Error: { description: Error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   schemas:
     TaskStatus: { type: string, enum: [queued, running, blocked, completed, failed, cancelled] }
-    Scope: { type: string, enum: ['tasks:read', 'tasks:write', 'tasks:work', 'modules:read', 'activity:read', 'secrets:request', 'machines:read', 'library:read'] }
+    Scope: { type: string, enum: ['tasks:read', 'tasks:write', 'tasks:work', 'modules:read', 'activity:read', 'secrets:request', 'machines:read', 'library:read', 'memory:read', 'memory:write'] }
     Task:
       type: object
       additionalProperties: false
@@ -535,6 +549,16 @@ components:
       properties:
         pairs: { type: array, items: { type: object, additionalProperties: false, required: [key, reason, score, a, b, private, verdict], properties: { key: { type: string }, reason: { type: string }, score: { type: number }, a: { $ref: '#/components/schemas/Fact' }, b: { $ref: '#/components/schemas/Fact' }, private: { type: boolean, description: Tidak dikirim ke agent penilai }, verdict: { oneOf: [{ type: 'null' }, { type: object, additionalProperties: false, required: [verdict, reason, by], properties: { verdict: { type: string, enum: [conflict, ok] }, reason: { type: string }, by: { type: string } } }] } } } }
         check: { oneOf: [{ type: 'null' }, { type: object, additionalProperties: false, required: [task_id, status], properties: { task_id: { type: string }, status: { $ref: '#/components/schemas/TaskStatus' } } }] }
+    Note:
+      type: object
+      additionalProperties: false
+      required: [text, project, agent, document_id, at]
+      properties: { text: { type: string }, project: { type: [string, 'null'] }, agent: { type: [string, 'null'] }, document_id: { type: [string, 'null'] }, at: { type: [string, 'null'] } }
+    MemorySave:
+      type: object
+      additionalProperties: false
+      required: [id, task_id, by, project, kind, document_id, status, reason, at, text]
+      properties: { id: { type: string }, task_id: { type: [string, 'null'] }, by: { type: string }, project: { type: string }, kind: { type: string, enum: [keputusan, fakta] }, document_id: { type: [string, 'null'] }, status: { type: string, enum: [saved, rejected, failed, deleted] }, reason: { type: string, description: Alasan tanpa potongan teks yang ditolak }, at: { type: string }, text: { type: [string, 'null'] } }
     WorkflowStep:
       type: object
       additionalProperties: false

@@ -38,6 +38,7 @@ export type Fact = Schemas['Fact'];
 export type FactSource = Schemas['FactSource'];
 export type MemoryGraph = Schemas['MemoryGraph'];
 export type Drift = Schemas['Drift'];
+export type MemorySave = Schemas['MemorySave'];
 export type Library = Schemas['Library'];
 export type Folder = Schemas['Folder'];
 export type MemoryBank = Schemas['MemoryBank'];

@@ -103,7 +103,7 @@ async function pendingActions(agent) {
   return lines.length ? lines : ['tindakan di server'];
 }
 
-async function begin(task) {
+async function begin(task, memory) {
   const known = jobs[task.id];
   try {
     if (known?.agent && task.answer) {
@@ -120,7 +120,7 @@ async function begin(task) {
     const review = task.review ? await prepareReview(task, name) : null;
     const cwd = review?.worktree ?? (name ? join(root, 'projects', name) : root);
     mkdirSync(cwd, { recursive: true });
-    const made = await paseo(['run', '--provider', process.env.BRIDGE_PROVIDER ?? harness, ...(MODES[harness] ? ['--mode', MODES[harness]] : []), '--no-wait', '--title', task.title.slice(0, 80), '--label', `task=${task.id}`, '--cwd', cwd, `${task.title}\n\n${task.body}${CONTRACT}${review ? reviewNote(review.branch) : ''}`], 120_000, cwd);
+    const made = await paseo(['run', '--provider', process.env.BRIDGE_PROVIDER ?? harness, ...(MODES[harness] ? ['--mode', MODES[harness]] : []), '--no-wait', '--title', task.title.slice(0, 80), '--label', `task=${task.id}`, '--cwd', cwd, `${task.title}\n\n${task.body}${memory ? `\n\n---\n${memory}` : ''}${CONTRACT}${review ? reviewNote(review.branch) : ''}`], 120_000, cwd);
     jobs[task.id] = { agent: made.agentId, harness, since: Date.now(), ...(review && { worktree: review.worktree }) }; save();
     note(task.id, `mulai ${harness}`);
   } catch (err) {
@@ -164,7 +164,7 @@ async function follow(id, job) {
     try { await commitWork(id, job); } catch (err) { drop(id); return report(id, { status: 'failed', error: `Perubahan tidak bisa disiapkan untuk review: ${err.message}`.slice(0, 5000) }); }
   }
   drop(id);
-  await report(id, mark ? { status: 'failed', error: mark[2].slice(0, 5000) } : { status: 'completed', result: text.slice(-50_000) });
+  await report(id, mark ? { status: 'failed', error: mark[2].slice(0, 5000) } : { status: 'completed', result: text.slice(-50_000), agent: job.harness });
   if (info.Status === 'error') note(id, 'runtime melaporkan error');
   return beat(job.harness, 'idle', null, text);
 }
@@ -193,8 +193,8 @@ while (!stopping) {
     // Task yang menunggu jawaban tidak memakai CPU, jadi tidak dihitung.
     const active = live().filter(([, j]) => !j.asking).length;
     if (ready.length) {
-      const { task } = await api('POST', '/worker/claim', { agents: ready, resume_only: active >= max });
-      if (task) { await begin(task); continue; }
+      const { task, memory } = await api('POST', '/worker/claim', { agents: ready, resume_only: active >= max });
+      if (task) { await begin(task, memory); continue; }
     }
   } catch (err) { console.error(err.message); }
   await sleep(tick);

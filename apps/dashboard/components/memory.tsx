@@ -140,7 +140,7 @@ export function MemoryBrowser() {
   return (
     <section className="mt-8">
       <h2>Bank</h2>
-      <p className="mb-3 mt-1 max-w-[65ch] text-sm text-soft">Hanya baca. Memory baru masuk lewat harness, bukan dari sini.</p>
+      <p className="mb-3 mt-1 max-w-[65ch] text-sm text-soft">Hanya baca. Catatan baru masuk dari agent dan bisa dicek di Simpanan.</p>
       <Load data={data} error={error} retry={refresh}>
         {banks.length === 0 ? <Empty title="Belum ada bank di Hindsight" /> : (
           <>
