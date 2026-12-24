@@ -29,6 +29,18 @@ paths:
   /api/v1/tasks/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get: { responses: { '200': { $ref: '#/components/responses/Task' }, '404': { $ref: '#/components/responses/Error' } } }
+  /api/v1/tasks/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { responses: { '200': { description: Semua pesan di percakapan ini, terlama dulu, content: { application/json: { schema: { type: object, additionalProperties: false, required: [messages], properties: { messages: { type: array, items: { $ref: '#/components/schemas/Message' } } } } } } }, '404': { $ref: '#/components/responses/Error' } } }
+  /api/v1/chats:
+    get:
+      parameters: [{ name: agent, in: query, schema: { type: string, enum: [claude, codex, antigravity] } }]
+      responses: { '200': { description: Percakapan terbaru, content: { application/json: { schema: { type: object, additionalProperties: false, required: [chats], properties: { chats: { type: array, items: { $ref: '#/components/schemas/Chat' } } } } } } }, '400': { $ref: '#/components/responses/Error' } }
+    post:
+      description: Pemilik saja. Satu pesan ke satu atau beberapa agent, satu task per agent.
+      parameters: [{ name: idempotency-key, in: header, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text, agents], properties: { text: { type: string, maxLength: 20000 }, agents: { type: array, minItems: 1, items: { type: string, enum: [claude, codex, antigravity] } }, project: { type: string } } } } } }
+      responses: { '201': { description: Terkirim, content: { application/json: { schema: { type: object, additionalProperties: false, required: [tasks], properties: { tasks: { type: array, items: { $ref: '#/components/schemas/Task' } } } } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' } }
   /api/v1/tasks/{id}/review:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
@@ -437,6 +449,16 @@ components:
         by_day: { type: array, items: { type: object, additionalProperties: false, required: [day, input, output, cache_read, cache_write, requests], properties: { day: { type: string, format: date }, input: { type: number, description: Token masuk di luar cache }, output: { type: number }, cache_read: { type: number }, cache_write: { type: number }, requests: { type: number } } } }
         by_model: { type: array, items: { type: object, additionalProperties: false, required: [harness, model, input, output, cache_read, cache_write, requests], properties: { harness: { type: string, enum: [claude, codex] }, model: { type: string }, input: { type: number, description: Token masuk di luar cache }, output: { type: number }, cache_read: { type: number }, cache_write: { type: number }, requests: { type: number } } } }
         by_machine: { type: array, items: { type: object, additionalProperties: false, required: [machine, last_seen, input, output, cache_read, cache_write, requests], properties: { machine: { type: string }, last_seen: { type: string, format: date-time }, input: { type: number, description: Token masuk di luar cache }, output: { type: number }, cache_read: { type: number }, cache_write: { type: number }, requests: { type: number } } } }
+    Message:
+      type: object
+      additionalProperties: false
+      required: [id, role, kind, author, body, at]
+      properties: { id: { type: integer }, role: { type: string, enum: [user, agent] }, kind: { type: string, enum: [prompt, question, answer, result, error] }, author: { type: string }, body: { type: string }, at: { type: string, format: date-time } }
+    Chat:
+      type: object
+      additionalProperties: false
+      required: [id, title, agent, project, status, group_id, can_continue, last_role, last_text, last_at, messages]
+      properties: { id: { type: string, format: uuid }, title: { type: string }, agent: { type: [string, 'null'], enum: [claude, codex, antigravity, null] }, project: { type: [string, 'null'] }, status: { $ref: '#/components/schemas/TaskStatus' }, group_id: { type: [string, 'null'], description: Sama untuk pesan yang dikirim bersamaan }, can_continue: { type: boolean }, last_role: { type: string, enum: [user, agent] }, last_text: { type: string }, last_at: { type: string, format: date-time }, messages: { type: integer } }
     WorkflowStep:
       type: object
       additionalProperties: false

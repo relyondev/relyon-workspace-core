@@ -168,6 +168,7 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
     return c.json({ counts, blocked, running, modules: mods, sessions });
   });
 
+  const project = z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,59}$/, 'pakai huruf kecil, angka, dan tanda hubung');
   app.get('/api/v1/tasks', async (c) => {
     await need(c, 'tasks:read');
     const q = query(c, z.object({ status: z.enum(STATUSES).optional(), limit: z.coerce.number().int().min(1).max(200).default(100) }));
@@ -181,6 +182,20 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
     return c.json(task, created ? 201 : 200);
   });
   app.get('/api/v1/tasks/:id', async (c) => { await need(c, 'tasks:read'); return c.json(await tasks.get(uuid(c))); });
+  app.get('/api/v1/tasks/:id/messages', async (c) => { await need(c, 'tasks:read'); return c.json({ messages: await tasks.messages(uuid(c)) }); });
+  app.get('/api/v1/chats', async (c) => { await need(c, 'tasks:read'); return c.json({ chats: await tasks.chats(query(c, z.object({ agent: z.enum(AGENTS).optional() })).agent) }); });
+  // Satu pesan ke beberapa agent menjadi satu task per agent, jadi tiap balasan punya percakapannya sendiri.
+  app.post('/api/v1/chats', async (c) => {
+    const a = await owner(c);
+    const input = await body(c, z.object({ text: z.string().trim().min(1).max(20000), agents: z.array(z.enum(AGENTS)).min(1).max(20), project: project.optional() }));
+    const line = input.text.split('\n')[0]!.trim();
+    const title = line.length > 80 ? `${line.slice(0, 79)}…` : line;
+    const group = randomUUID();
+    const key = c.req.header('idempotency-key')?.slice(0, 150);
+    const made = [];
+    for (const agent of new Set(input.agents)) made.push((await tasks.create({ title, body: title === input.text ? '' : input.text, project: input.project, agent, group_id: group }, a.name, key && `${key}:${agent}`)).task);
+    return c.json({ tasks: made }, 201);
+  });
   // Review perubahan: hanya pemilik, karena diff bisa berisi isi file project.
   app.get('/api/v1/tasks/:id/review', async (c) => { await owner(c); return c.json(await reviews.get(uuid(c))); });
   app.get('/api/v1/tasks/:id/review/diff', async (c) => { await owner(c); return c.json(await reviews.diff(uuid(c), query(c, z.object({ file: z.string().min(1).max(1000) })).file)); });
@@ -261,7 +276,6 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
     return c.json({ activity: await log.list(q) });
   });
 
-  const project = z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,59}$/, 'pakai huruf kecil, angka, dan tanda hubung');
   const secretName = z.string().trim().regex(/^[A-Za-z_][A-Za-z0-9_.-]{0,99}$/, 'diawali huruf, tanpa spasi');
   const item = z.object({ name: secretName, kind: z.enum(KINDS), value: z.string().min(1).max(64_000) });
   const reason = z.string().trim().min(3).max(500);

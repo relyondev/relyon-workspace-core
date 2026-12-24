@@ -229,6 +229,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Semua pesan di percakapan ini */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            messages: components["schemas"]["Message"][];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    agent?: "claude" | "codex" | "antigravity";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Percakapan terbaru */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            chats: components["schemas"]["Chat"][];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** @description Pemilik saja. Satu pesan ke satu atau beberapa agent, satu task per agent. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "idempotency-key"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        text: string;
+                        agents: ("claude" | "codex" | "antigravity")[];
+                        project?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Terkirim */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            tasks: components["schemas"]["Task"][];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/review": {
         parameters: {
             query?: never;
@@ -3384,6 +3500,35 @@ export interface components {
                 cache_write: number;
                 requests: number;
             }[];
+        };
+        Message: {
+            id: number;
+            /** @enum {string} */
+            role: "user" | "agent";
+            /** @enum {string} */
+            kind: "prompt" | "question" | "answer" | "result" | "error";
+            author: string;
+            body: string;
+            /** Format: date-time */
+            at: string;
+        };
+        Chat: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @enum {string|null} */
+            agent: "claude" | "codex" | "antigravity" | null;
+            project: string | null;
+            status: components["schemas"]["TaskStatus"];
+            /** @description Sama untuk pesan yang dikirim bersamaan */
+            group_id: string | null;
+            can_continue: boolean;
+            /** @enum {string} */
+            last_role: "user" | "agent";
+            last_text: string;
+            /** Format: date-time */
+            last_at: string;
+            messages: number;
         };
         WorkflowStep: {
             id: string;

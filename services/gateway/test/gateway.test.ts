@@ -203,6 +203,52 @@ describe('aturan task', () => {
   });
 });
 
+describe('percakapan', () => {
+  const say = async (id: string) => (await api('GET', `/tasks/${id}/messages`)).data.messages.map((x: any) => [x.role, x.kind, x.author, x.body]);
+  it('semua pesan tersimpan, juga saat hasil task ditimpa lanjutan', async () => {
+    const worker = await client('worker', ['tasks:work']);
+    const { data: task } = await api('POST', '/tasks', { body: { title: 'Judul', body: 'Isi' } });
+    const claim = () => api('POST', '/worker/claim', { token: worker });
+    const report = (body: object) => api('POST', `/tasks/${task.id}/report`, { token: worker, body });
+    await claim(); await report({ status: 'blocked', question: 'Biru?' });
+    await api('POST', `/tasks/${task.id}/respond`, { body: { answer: 'Ya' } });
+    await claim(); await report({ status: 'completed', result: 'Hasil satu' });
+    await api('POST', `/tasks/${task.id}/follow-up`, { body: { text: 'Lagi' } });
+    await claim(); await report({ status: 'failed', error: 'Rusak' });
+    expect(await say(task.id)).toEqual([['user', 'prompt', 'mike', 'Judul\n\nIsi'], ['agent', 'question', 'worker', 'Biru?'], ['user', 'answer', 'mike', 'Ya'], ['agent', 'result', 'worker', 'Hasil satu'], ['user', 'prompt', 'mike', 'Lagi'], ['agent', 'error', 'worker', 'Rusak']]);
+    // aksi yang ditolak tidak boleh meninggalkan pesan
+    expect((await report({ status: 'completed', result: 'Terlambat' })).status).toBe(409);
+    expect(await say(task.id)).toHaveLength(6);
+  });
+
+  it('kirim ke semua agent membuat percakapan terpisah dan balasannya tidak tercampur', async () => {
+    const worker = await client('worker', ['tasks:work']);
+    const send = () => api('POST', '/chats', { body: { text: 'Cek status\nlengkap', agents: ['claude', 'codex', 'antigravity', 'claude'], project: 'demo' }, headers: { 'idempotency-key': 'k1' } });
+    const { status, data } = await send();
+    expect(status).toBe(201);
+    expect(data.tasks.map((t: any) => t.agent)).toEqual(['claude', 'codex', 'antigravity']);
+    expect((await send()).data.tasks.map((t: any) => t.id)).toEqual(data.tasks.map((t: any) => t.id));
+    for (const agent of ['codex', 'claude', 'antigravity']) {
+      const { task } = (await api('POST', '/worker/claim', { token: worker, body: { agents: [agent] } })).data;
+      expect(task).toMatchObject({ agent, title: 'Cek status', body: 'Cek status\nlengkap', project: 'demo' });
+      await api('POST', `/tasks/${task.id}/report`, { token: worker, body: { status: 'completed', result: `Balasan ${agent}` } });
+    }
+    for (const t of data.tasks) expect((await say(t.id)).at(-1)).toEqual(['agent', 'result', 'worker', `Balasan ${t.agent}`]);
+    const { chats } = (await api('GET', '/chats')).data;
+    expect(chats).toHaveLength(3);
+    expect(new Set(chats.map((x: any) => x.group_id)).size).toBe(1);
+    expect((await api('GET', '/chats?agent=codex')).data.chats).toMatchObject([{ agent: 'codex', last_role: 'agent', last_text: 'Balasan codex', messages: 2, can_continue: true }]);
+  });
+
+  it('hanya pemilik yang bisa kirim ke agent lewat percakapan', async () => {
+    const token = await client('harness', ['tasks:read', 'tasks:write']);
+    expect((await api('POST', '/chats', { token, body: { text: 'x', agents: ['claude'] } })).status).toBe(403);
+    expect((await api('POST', '/chats', { body: { text: 'x', agents: [] } })).status).toBe(400);
+    expect((await api('GET', '/chats', { token })).status).toBe(200);
+    expect((await api('GET', '/tasks/11111111-1111-4111-8111-111111111111/messages', { token })).status).toBe(404);
+  });
+});
+
 describe('modul dan runtime', () => {
   it('menu tetap muncul untuk semua keadaan modul', async () => {
     const status = async () => Object.fromEntries((await api('GET', '/modules')).data.modules.map((m: any) => [m.menu, m.status]));

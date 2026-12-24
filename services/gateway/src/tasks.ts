@@ -15,6 +15,9 @@ export type Task = {
 
 const COLS = 'id, title, body, project, agent, status, question, answer, result, error, source, worker, review, created_at, updated_at';
 
+export type MessageKind = 'prompt' | 'question' | 'answer' | 'result' | 'error';
+export type Message = { id: number; role: 'user' | 'agent'; kind: MessageKind; author: string; body: string; at: Date };
+
 export type Report =
   | { status: 'blocked'; question: string }
   | { status: 'completed'; result: string }
@@ -28,11 +31,14 @@ export function createTasks(db: Db, log: ActivityLog) {
     return res.rows[0];
   }
 
-  // The status check is part of the update, so two callers cannot both win.
-  async function move(id: string, from: Status[], set: string, values: unknown[], actor: string, action: string, detail?: string, extra = 'true') {
+  // The status check is part of the update, so two callers cannot both win. A message is written by the
+  // same statement, so the conversation never disagrees with the status.
+  async function move(id: string, from: Status[], set: string, values: unknown[], actor: string, action: string, detail?: string, extra = 'true', message?: { role: 'user' | 'agent'; kind: MessageKind; body: string }) {
+    const params = [id, from, ...values];
+    const say = message ? `, m as (insert into task_messages (task_id, role, kind, author, body) select id, $${params.length + 1}, $${params.length + 2}, $${params.length + 3}, $${params.length + 4} from t)` : '';
     const res = await db.query<Task>(
-      `update tasks set ${set}, updated_at = now() where id = $1 and status = any($2) and ${extra} returning ${COLS}`,
-      [id, from, ...values],
+      `with t as (update tasks set ${set}, updated_at = now() where id = $1 and status = any($2) and ${extra} returning ${COLS})${say} select * from t`,
+      message ? [...params, message.role, message.kind, actor, message.body] : params,
     );
     const task = res.rows[0];
     if (!task) {
@@ -54,11 +60,13 @@ export function createTasks(db: Db, log: ActivityLog) {
       return res.rows;
     },
 
-    async create(input: { title: string; body?: string; project?: string; agent?: Agent; review?: boolean }, actor: string, key?: string): Promise<{ task: Task; created: boolean }> {
+    async create(input: { title: string; body?: string; project?: string; agent?: Agent; review?: boolean; group_id?: string }, actor: string, key?: string): Promise<{ task: Task; created: boolean }> {
       const res = await db.query<Task>(
-        `insert into tasks (title, body, project, source, idempotency_key, agent, review) values ($1, $2, $3, $4, $5, $6, $7)
-         on conflict (source, idempotency_key) do nothing returning ${COLS}`,
-        [input.title, input.body ?? '', input.project ?? null, actor, key ?? null, input.agent ?? null, input.review ?? false],
+        `with t as (insert into tasks (title, body, project, source, idempotency_key, agent, review, group_id) values ($1, $2, $3, $4, $5, $6, $7, $8)
+         on conflict (source, idempotency_key) do nothing returning ${COLS}),
+         m as (insert into task_messages (task_id, role, kind, author, body) select id, 'user', 'prompt', source, case when body = '' then title else title || E'\\n\\n' || body end from t)
+         select * from t`,
+        [input.title, input.body ?? '', input.project ?? null, actor, key ?? null, input.agent ?? null, input.review ?? false, input.group_id ?? null],
       );
       if (res.rows[0]) {
         await log.write({ actor, action: 'task.create', target: res.rows[0].id, detail: input.title });
@@ -75,11 +83,11 @@ export function createTasks(db: Db, log: ActivityLog) {
 
     /** Answering returns the task to the queue for the same worker to pick up. */
     respond: (id: string, answer: string, actor: string) =>
-      move(id, ['blocked'], `status = 'queued', answer = $3`, [answer], actor, 'task.respond', answer),
+      move(id, ['blocked'], `status = 'queued', answer = $3`, [answer], actor, 'task.respond', answer, 'true', { role: 'user', kind: 'answer', body: answer }),
 
     /** Continue a finished task in the same agent conversation. */
     followUp: (id: string, text: string, actor: string) =>
-      move(id, ['completed', 'failed'], `status = 'queued', answer = $3, question = null, result = null, error = null`, [text], actor, 'task.followup', text, 'worker is not null'),
+      move(id, ['completed', 'failed'], `status = 'queued', answer = $3, question = null, result = null, error = null`, [text], actor, 'task.followup', text, 'worker is not null', { role: 'user', kind: 'prompt', body: text }),
 
     /** `agents` limits the claim to harnesses that are logged in; `resumeOnly` takes only answered tasks. */
     async claim(worker: string, agents?: Agent[], resumeOnly = false): Promise<Task | null> {
@@ -100,7 +108,21 @@ export function createTasks(db: Db, log: ActivityLog) {
       const value = report.status === 'blocked' ? report.question : report.status === 'completed' ? report.result : report.error;
       const column = report.status === 'blocked' ? 'question' : report.status === 'completed' ? 'result' : 'error';
       const clear = report.status === 'blocked' ? '' : ', question = null';
-      return move(id, ['running'], `status = $3, ${column} = $4${clear}`, [report.status, value, worker], worker, `task.${report.status}`, value, 'worker = $5');
+      return move(id, ['running'], `status = $3, ${column} = $4${clear}`, [report.status, value, worker], worker, `task.${report.status}`, value, 'worker = $5', { role: 'agent', kind: column, body: value });
+    },
+
+    async messages(id: string): Promise<Message[]> {
+      await get(id);
+      return (await db.query<Message>('select id::int, role, kind, author, body, at from task_messages where task_id = $1 order by task_messages.id', [id])).rows;
+    },
+
+    /** Percakapan terbaru dulu, dengan cuplikan pesan terakhirnya. */
+    async chats(agent?: Agent, limit = 60) {
+      return (await db.query(
+        `select t.id, t.title, t.agent, t.project, t.status, t.group_id, t.worker is not null as can_continue, l.role as last_role, left(l.body, 200) as last_text, l.at as last_at,
+           (select count(*)::int from task_messages c where c.task_id = t.id) as messages
+         from tasks t join lateral (select role, body, at from task_messages where task_id = t.id order by id desc limit 1) l on true
+         where $1::text is null or t.agent = $1 order by l.at desc, t.id limit $2`, [agent ?? null, limit])).rows;
     },
 
     async counts(): Promise<Record<Status, number>> {
