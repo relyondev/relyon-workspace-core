@@ -294,6 +294,32 @@ describe('alur kerja', () => {
     expect((await api('GET', '/workflows/bukan-uuid')).status).toBe(404);
   });
 
+  it('wizard: satu permintaan jadi rencana, bisa direvisi, lalu jalan sekali sebagai task per agent', async () => {
+    const plan = (steps: object[]) => done(`Rencana\n\`\`\`json\n${JSON.stringify({ steps })}\n\`\`\``);
+    const made = await api('POST', '/wizard', { body: { text: 'Bikin halaman kontak', project: 'demo' } });
+    expect(made.status).toBe(201);
+    expect(made.data).toMatchObject({ status: 'queued', steps: [], started: false });
+    const id = made.data.id;
+    expect((await api('POST', `/wizard/${id}/start`)).status).toBe(409);
+    await work('Rencana: Bikin halaman kontak', done('Maaf, tidak ada rencana.'));
+    expect((await api('GET', `/wizard/${id}`)).data.problem).toContain('tidak memberi rencana');
+    expect((await api('POST', `/wizard/${id}/start`)).status).toBe(409);
+
+    await api('POST', `/wizard/${id}/revise`, { body: { text: 'tulis ulang' } });
+    await work('Rencana: Bikin halaman kontak', plan([{ id: 'x', title: 'Backend', body: 'Buat API', agent: 'codex', parent: null }, { id: 'y', title: 'Tampilan', body: 'Buat form', agent: 'claude', parent: 'x' }]));
+    expect((await api('GET', `/wizard/${id}`)).data).toMatchObject({ problem: null, steps: [{ id: 's1', agent: 'codex' }, { id: 's2', agent: 'claude', parent: 's1' }] });
+    const clicks = await Promise.all([api('POST', `/wizard/${id}/start`), api('POST', `/wizard/${id}/start`)]);
+    expect(clicks.map((r) => r.status).sort()).toEqual([200, 409]);
+    const started = (await api('GET', `/wizard/${id}`)).data;
+    expect(started.started).toBe(true);
+    expect((await getRun(started.run_id)).steps.map((x: any) => x.title)).toEqual(['Backend', 'Tampilan']);
+    const first = (await api('POST', '/worker/claim', { token: worker })).data.task;
+    expect(first).toMatchObject({ agent: 'codex', project: 'demo' });
+    expect((await api('POST', `/wizard/${id}/revise`, { body: { text: 'terlambat' } })).status).toBe(409);
+    expect((await api('GET', '/workflows')).data.workflows).toHaveLength(1);
+    expect((await api('GET', '/wizard', { token: await client('semua', ['tasks:read', 'tasks:write']) })).status).toBe(403);
+  });
+
   it('alur dengan run yang berjalan tidak bisa dihapus, setelah dibatalkan bisa', async () => {
     const w = (await make()).data;
     const run = (await api('POST', `/workflows/${w.id}/runs`)).data;

@@ -57,6 +57,7 @@ export const ACTION: Record<string, string> = {
   'terminal.create': 'menyimpan terminal', 'terminal.open': 'membuka terminal', 'terminal.delete': 'menghapus terminal', 'deploy.create': 'meminta deploy',
   'task.followup': 'melanjutkan percakapan', 'schedule.create': 'membuat jadwal', 'schedule.update': 'mengubah jadwal', 'schedule.pause': 'menjeda jadwal', 'schedule.delete': 'menghapus jadwal', 'schedule.run': 'menjalankan jadwal', 'schedule.failed': 'menemukan masalah',
   'memory.search': 'mencari di memory',
+  'wizard.start': 'menjalankan rencana',
   'review.approve': 'menyetujui perubahan', 'review.reject': 'menolak perubahan', 'review.revision': 'meminta revisi perubahan',
   'workflow.create': 'membuat alur', 'workflow.update': 'mengubah alur', 'workflow.restore': 'memulihkan versi alur', 'workflow.delete': 'menghapus alur',
   'workflow.run': 'menjalankan alur', 'workflow.cancel': 'membatalkan run alur', 'workflow.retry': 'mengulang langkah alur', 'workflow.failed': 'menemukan alur yang gagal',

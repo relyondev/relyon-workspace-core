@@ -292,6 +292,23 @@ paths:
     post:
       description: Pemilik saja. Mengantrekan lagi task langkah yang gagal, langkah di bawahnya menunggu lagi.
       responses: { '200': { description: Diulang, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowRun' } } } }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/wizard:
+    get: { responses: { '200': { description: 30 rencana terakhir, content: { application/json: { schema: { type: object, additionalProperties: false, required: [plans], properties: { plans: { type: array, items: { $ref: '#/components/schemas/Plan' } } } } } } }, '403': { $ref: '#/components/responses/Error' } } }
+    post:
+      description: Pemilik saja. Agent perencana memecah permintaan jadi langkah, tanpa mengerjakannya.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, minLength: 3, maxLength: 15000 }, project: { type: string }, agent: { type: string, enum: [claude, codex, antigravity] } } } } } }
+      responses: { '201': { description: Rencana, content: { application/json: { schema: { $ref: '#/components/schemas/Plan' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' } }
+  /api/v1/wizard/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { responses: { '200': { description: Rencana, content: { application/json: { schema: { $ref: '#/components/schemas/Plan' } } } }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } } }
+  /api/v1/wizard/{id}/revise:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, minLength: 3, maxLength: 5000 } } } } } }
+      responses: { '200': { description: Rencana, content: { application/json: { schema: { $ref: '#/components/schemas/Plan' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/wizard/{id}/start:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { description: Menjalankan rencana sebagai alur. Hanya sekali per rencana., responses: { '200': { description: Rencana, content: { application/json: { schema: { $ref: '#/components/schemas/Plan' } } } }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
   /api/v1/usage:
     get:
       description: Rangkuman token per hari (WIB), model, dan mesin.
@@ -459,6 +476,21 @@ components:
       additionalProperties: false
       required: [id, title, agent, project, status, group_id, can_continue, last_role, last_text, last_at, messages]
       properties: { id: { type: string, format: uuid }, title: { type: string }, agent: { type: [string, 'null'], enum: [claude, codex, antigravity, null] }, project: { type: [string, 'null'] }, status: { $ref: '#/components/schemas/TaskStatus' }, group_id: { type: [string, 'null'], description: Sama untuk pesan yang dikirim bersamaan }, can_continue: { type: boolean }, last_role: { type: string, enum: [user, agent] }, last_text: { type: string }, last_at: { type: string, format: date-time }, messages: { type: integer } }
+    Plan:
+      type: object
+      additionalProperties: false
+      required: [id, request, project, status, steps, problem, workflow_id, run_id, started, created_at]
+      properties:
+        id: { type: string, format: uuid, description: ID task perencana }
+        request: { type: string }
+        project: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/TaskStatus' }
+        steps: { type: array, items: { $ref: '#/components/schemas/WorkflowStep' } }
+        problem: { type: [string, 'null'], description: Alasan rencana dari agent tidak bisa dijalankan }
+        workflow_id: { type: [string, 'null'] }
+        run_id: { type: [string, 'null'] }
+        started: { type: boolean }
+        created_at: { type: string, format: date-time }
     WorkflowStep:
       type: object
       additionalProperties: false

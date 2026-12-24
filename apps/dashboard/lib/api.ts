@@ -33,6 +33,7 @@ export type ReviewDiff = Schemas['ReviewDiff'];
 export type Usage = Schemas['Usage'];
 export type Chat = Schemas['Chat'];
 export type Message = Schemas['Message'];
+export type Plan = Schemas['Plan'];
 export type Library = Schemas['Library'];
 export type Folder = Schemas['Folder'];
 export type MemoryBank = Schemas['MemoryBank'];

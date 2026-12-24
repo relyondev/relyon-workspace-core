@@ -21,6 +21,7 @@ import { AGENTS, STATUSES, createTasks } from './tasks.js';
 import { CONTAINER, createTerminals } from './terminals.js';
 import { USAGE_HARNESSES, createUsage } from './usage.js';
 import { KINDS, createVault } from './vault.js';
+import { createWizard } from './wizard.js';
 import { MAX_STEPS } from './workflow-graph.js';
 import { createWorkflows } from './workflows.js';
 
@@ -44,6 +45,7 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
   const schedules = createSchedules(db, tasks, machines, log);
   const workflows = createWorkflows(db, tasks, log);
   const usage = createUsage(db);
+  const wizard = createWizard(db, tasks, workflows, log);
   // Agent dan bridge jalan di machine pertama, jadi review membaca git di sana.
   const reviewExec: Exec = opts.reviewExec ?? (async (command, execOpts) => {
     const m = (await db.query<{ id: string }>('select id from machines order by created_at limit 1')).rows[0];
@@ -449,6 +451,13 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
     if (!step.success) throw new AppError('not_found', 'Langkah tidak ditemukan.');
     return c.json(await workflows.retry(uuid(c), step.data, a.name));
   });
+
+  // Wizard: rencana dari agent baru dijalankan setelah pemilik menekan mulai.
+  app.get('/api/v1/wizard', async (c) => { await owner(c); return c.json({ plans: await wizard.list() }); });
+  app.post('/api/v1/wizard', async (c) => { const a = await owner(c); return c.json(await wizard.create(await body(c, z.object({ text: z.string().trim().min(3).max(15000), project: project.optional(), agent: z.enum(AGENTS).optional() })), a.name), 201); });
+  app.get('/api/v1/wizard/:id', async (c) => { await owner(c); return c.json(await wizard.get(uuid(c))); });
+  app.post('/api/v1/wizard/:id/revise', async (c) => { const a = await owner(c); return c.json(await wizard.revise(uuid(c), (await body(c, z.object({ text: z.string().trim().min(3).max(5000) }))).text, a.name)); });
+  app.post('/api/v1/wizard/:id/start', async (c) => { const a = await owner(c); return c.json(await wizard.start(uuid(c), a.name)); });
 
   // Pemakaian token: mesin mengirim rangkuman harian dari log lokalnya. Hanya angka, tanpa isi percakapan.
   const count = z.number().int().min(0).max(1e13);
