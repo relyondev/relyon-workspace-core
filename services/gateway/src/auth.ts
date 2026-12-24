@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Db } from './db.js';
 import { AppError } from './errors.js';
 
-export const SCOPES = ['tasks:read', 'tasks:write', 'tasks:work', 'modules:read', 'activity:read', 'secrets:request', 'machines:read', 'library:read', 'memory:read', 'memory:write'] as const;
+export const SCOPES = ['tasks:read', 'tasks:write', 'tasks:work', 'modules:read', 'activity:read', 'secrets:request', 'machines:read', 'library:read', 'memory:read', 'memory:write', 'note:read'] as const;
 export type Scope = (typeof SCOPES)[number];
 
 /** The owner may do everything; a client only what its scopes allow. */

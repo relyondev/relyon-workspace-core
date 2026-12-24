@@ -5,7 +5,7 @@ import { api, useAction, useApi, type Client, type Scope } from '@/lib/api';
 import { ago } from '@/lib/format';
 
 const ROLES: { id: string; label: string; hint: string; scopes: Scope[] }[] = [
-  { id: 'agent', label: 'Agent', hint: 'Task, machine, Library, dan memory bersama, dan minta izin secret', scopes: ['tasks:read', 'tasks:write', 'modules:read', 'activity:read', 'machines:read', 'secrets:request', 'library:read', 'memory:read', 'memory:write'] },
+  { id: 'agent', label: 'Agent', hint: 'Task, machine, Library, memory bersama, halaman Note yang lo buka, dan minta izin secret', scopes: ['tasks:read', 'tasks:write', 'modules:read', 'activity:read', 'machines:read', 'secrets:request', 'library:read', 'memory:read', 'memory:write', 'note:read'] },
   { id: 'harness', label: 'Harness web', hint: 'Bikin dan baca task, lihat modul dan aktivitas', scopes: ['tasks:read', 'tasks:write', 'modules:read', 'activity:read', 'library:read'] },
   { id: 'worker', label: 'Worker', hint: 'Ambil dan kerjakan task', scopes: ['tasks:read', 'tasks:work'] },
   { id: 'reader', label: 'Baca saja', hint: 'Lihat task dan modul', scopes: ['tasks:read', 'modules:read'] },

@@ -27,6 +27,9 @@ services:
       HINDSIGHT_URL: ${HINDSIGHT_URL:-}
       MEMORY_HEALTH_URL: ${MEMORY_HEALTH_URL:-}
       MEMORY_BANK: ${MEMORY_BANK:-relyon}
+      # Alamat Note, tanpa garis miring di akhir. Tokennya di Secrets (integrasi/NOTE_TOKEN), bukan di sini.
+      NOTE_OPEN_URL: ${NOTE_OPEN_URL:-}
+      NOTE_HEALTH_URL: ${NOTE_HEALTH_URL:-}
     volumes: ["${AGENT_WORKSPACE:-./agent-workspace}/library:/library:ro"]
     # Supaya server tempat Docker ini berjalan bisa ditambah sebagai Machine.
     extra_hosts: ["host.docker.internal:host-gateway"]

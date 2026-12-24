@@ -134,6 +134,20 @@ paths:
   /api/v1/memory/saves/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     delete: { description: Pemilik saja. Menghapus catatan ini dari Hindsight secara permanen, responses: { '200': { $ref: '#/components/responses/Ok' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } } }
+  /api/v1/note/pages:
+    get: { description: Scope note:read. Halaman Note yang ditautkan langsung di halaman induk pilihan pemilik, responses: { '200': { description: Daftar, content: { application/json: { schema: { type: object, additionalProperties: false, required: [pages], properties: { pages: { type: array, items: { $ref: '#/components/schemas/NotePage' } } } } } } }, '403': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } } }
+  /api/v1/note/pages/{page}:
+    get:
+      description: Scope note:read. Isi satu halaman sebagai markdown. Halaman yang tidak dibuka dan yang tidak ada dijawab sama, 404.
+      parameters: [{ name: page, in: path, required: true, schema: { type: string, maxLength: 64 } }]
+      responses: { '200': { description: Isi halaman, content: { application/json: { schema: { $ref: '#/components/schemas/NotePageText' } } } }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } }
+  /api/v1/note/access:
+    get: { description: Pemilik saja. Keadaan akses agent ke Note, responses: { '200': { description: Keadaan, content: { application/json: { schema: { $ref: '#/components/schemas/NoteAccess' } } } }, '403': { $ref: '#/components/responses/Error' } } }
+    put:
+      description: Pemilik saja. Memilih halaman induk dari alamatnya. Baru disimpan setelah halamannya terbaca.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [link], properties: { link: { type: string, maxLength: 500 } } } } } }
+      responses: { '200': { description: Tersimpan, content: { application/json: { schema: { $ref: '#/components/schemas/NoteAccess' } } } }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } }
+    delete: { description: Pemilik saja. Menutup semua halaman untuk agent, responses: { '200': { description: Ditutup, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }, '403': { $ref: '#/components/responses/Error' } } }
   /api/v1/memory/files:
     get: { description: Pemilik saja. Peta dua folder pengetahuan di server. File rahasia dan symlink tidak ikut, responses: { '200': { description: Peta, content: { application/json: { schema: { type: object, additionalProperties: false, required: [roots], properties: { roots: { type: array, items: { $ref: '#/components/schemas/BrainRoot' } } } } } } }, '403': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
   /api/v1/memory/files/content:
@@ -377,7 +391,7 @@ components:
     Error: { description: Error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   schemas:
     TaskStatus: { type: string, enum: [queued, running, blocked, completed, failed, cancelled] }
-    Scope: { type: string, enum: ['tasks:read', 'tasks:write', 'tasks:work', 'modules:read', 'activity:read', 'secrets:request', 'machines:read', 'library:read', 'memory:read', 'memory:write'] }
+    Scope: { type: string, enum: ['tasks:read', 'tasks:write', 'tasks:work', 'modules:read', 'activity:read', 'secrets:request', 'machines:read', 'library:read', 'memory:read', 'memory:write', 'note:read'] }
     Task:
       type: object
       additionalProperties: false
@@ -566,6 +580,23 @@ components:
       additionalProperties: false
       required: [id, task_id, by, project, kind, document_id, status, reason, at, text]
       properties: { id: { type: string }, task_id: { type: [string, 'null'] }, by: { type: string }, project: { type: string }, kind: { type: string, enum: [keputusan, fakta] }, document_id: { type: [string, 'null'] }, status: { type: string, enum: [saved, rejected, failed, deleted] }, reason: { type: string, description: Alasan tanpa potongan teks yang ditolak }, at: { type: string }, text: { type: [string, 'null'] } }
+    NotePage: { type: object, additionalProperties: false, required: [id, title], properties: { id: { type: string }, title: { type: string } } }
+    NotePageText:
+      type: object
+      additionalProperties: false
+      required: [id, title, text, truncated, masked]
+      properties: { id: { type: string }, title: { type: string }, text: { type: string }, truncated: { type: boolean }, masked: { type: boolean } }
+    NoteAccess:
+      type: object
+      additionalProperties: false
+      required: [url, token, root_url, ok, message, pages]
+      properties:
+        url: { type: [string, 'null'], description: Alamat Note }
+        token: { type: boolean, description: Token sudah ada di Secrets. Nilainya tidak pernah dikirim }
+        root_url: { type: [string, 'null'] }
+        ok: { type: boolean }
+        message: { type: [string, 'null'] }
+        pages: { type: array, items: { $ref: '#/components/schemas/NotePage' } }
     BrainRoot:
       type: object
       additionalProperties: false

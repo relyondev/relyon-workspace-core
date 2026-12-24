@@ -1169,6 +1169,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/note/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Scope note:read. Halaman Note yang ditautkan langsung di halaman induk pilihan pemilik */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Daftar */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            pages: components["schemas"]["NotePage"][];
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/note/pages/{page}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Scope note:read. Isi satu halaman sebagai markdown. Halaman yang tidak dibuka dan yang tidak ada dijawab sama, 404. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    page: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Isi halaman */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotePageText"];
+                    };
+                };
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/note/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pemilik saja. Keadaan akses agent ke Note */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Keadaan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NoteAccess"];
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        /** @description Pemilik saja. Memilih halaman induk dari alamatnya. Baru disimpan setelah halamannya terbaca. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        link: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Tersimpan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NoteAccess"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        /** @description Pemilik saja. Menutup semua halaman untuk agent */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ditutup */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/memory/files": {
         parameters: {
             query?: never;
@@ -4044,7 +4214,7 @@ export interface components {
         /** @enum {string} */
         TaskStatus: "queued" | "running" | "blocked" | "completed" | "failed" | "cancelled";
         /** @enum {string} */
-        Scope: "tasks:read" | "tasks:write" | "tasks:work" | "modules:read" | "activity:read" | "secrets:request" | "machines:read" | "library:read" | "memory:read" | "memory:write";
+        Scope: "tasks:read" | "tasks:write" | "tasks:work" | "modules:read" | "activity:read" | "secrets:request" | "machines:read" | "library:read" | "memory:read" | "memory:write" | "note:read";
         Task: {
             /** Format: uuid */
             id: string;
@@ -4345,6 +4515,27 @@ export interface components {
             reason: string;
             at: string;
             text: string | null;
+        };
+        NotePage: {
+            id: string;
+            title: string;
+        };
+        NotePageText: {
+            id: string;
+            title: string;
+            text: string;
+            truncated: boolean;
+            masked: boolean;
+        };
+        NoteAccess: {
+            /** @description Alamat Note */
+            url: string | null;
+            /** @description Token sudah ada di Secrets. Nilainya tidak pernah dikirim */
+            token: boolean;
+            root_url: string | null;
+            ok: boolean;
+            message: string | null;
+            pages: components["schemas"]["NotePage"][];
         };
         BrainRoot: {
             /** @enum {string} */

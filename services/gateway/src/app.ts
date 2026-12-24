@@ -18,6 +18,7 @@ import { createMemory } from './memory.js';
 import { createModules, type Manifest } from './modules.js';
 import { createDeployments, reviewCompose } from './deployments.js';
 import { NOTE_KINDS, PROJECT_TAG, createNotes } from './notes.js';
+import { createPages } from './pages.js';
 import { createReviews, type Exec } from './reviews.js';
 import { createRuntime } from './runtime.js';
 import { createSchedules } from './schedules.js';
@@ -46,6 +47,7 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
   const deployments = createDeployments(db, tasks, log);
   const library = createLibrary(opts.libraryDir);
   const memory = createMemory({ baseUrl: (opts.env ?? process.env).HINDSIGHT_URL }, log);
+  const pages = createPages(db, vault, log, { baseUrl: (opts.env ?? process.env).NOTE_OPEN_URL });
   const notes = createNotes(db, memory, log, (opts.env ?? process.env).MEMORY_BANK || undefined);
   const schedules = createSchedules(db, tasks, machines, log);
   const workflows = createWorkflows(db, tasks, log);
@@ -242,7 +244,9 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
     const name = await worker(c);
     const want = await body(c, z.object({ agents: z.array(z.enum(AGENTS)).min(1).optional(), resume_only: z.boolean().optional() }), {});
     const task = await tasks.claim(name, want.agents, want.resume_only);
-    return c.json({ task, memory: task && !task.answer ? await notes.brief(task).catch(() => null) : null });
+    // Memory bersama dan halaman Note. Keduanya punya batas waktu sendiri, dan kegagalannya tidak menahan task.
+    const parts = task && !task.answer ? await Promise.all([notes.brief(task).catch(() => null), pages.brief(task).catch(() => null)]) : [];
+    return c.json({ task, memory: parts.filter(Boolean).join('\n\n') || null });
   });
   app.post('/api/v1/worker/heartbeat', async (c) => {
     const name = await worker(c);
@@ -283,6 +287,13 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
   });
   app.get('/api/v1/memory/saves', async (c) => { await owner(c); return c.json({ saves: await notes.list() }); });
   app.delete('/api/v1/memory/saves/:id', async (c) => { const a = await owner(c); await notes.remove(uuid(c), a.name); return c.json({ ok: true }); });
+
+  // Halaman Note untuk agent: hanya baca, dan hanya yang ditautkan di halaman induk pilihan pemilik.
+  app.get('/api/v1/note/pages', async (c) => { await need(c, 'note:read'); return c.json({ pages: await pages.list() }); });
+  app.get('/api/v1/note/pages/:page', async (c) => { const a = await need(c, 'note:read'); return c.json(await pages.read(c.req.param('page'), a.name)); });
+  app.get('/api/v1/note/access', async (c) => { await owner(c); return c.json(await pages.status()); });
+  app.put('/api/v1/note/access', async (c) => { const a = await owner(c); await pages.open((await body(c, z.object({ link: z.string().min(1).max(500) }))).link, a.name); return c.json(await pages.status()); });
+  app.delete('/api/v1/note/access', async (c) => { const a = await owner(c); await pages.close(a.name); return c.json({ ok: true }); });
 
   // Brain Files: dua folder di server, hanya baca, hanya pemilik.
   app.get('/api/v1/memory/files', async (c) => { await owner(c); return c.json(await brain.map()); });
@@ -554,7 +565,7 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
       throw new AppError('unauthorized', 'MCP butuh token client.');
     }
     if (c.req.method !== 'POST') return c.body(null, 405, { allow: 'POST' });
-    return handleMcp(c.req.raw, actor, { tasks, modules, runtime, machines, vault, library, notes, log });
+    return handleMcp(c.req.raw, actor, { tasks, modules, runtime, machines, vault, library, notes, pages, log });
   });
 
   return { app, modules, auth, vault, machines, terminals, schedules, workflows };
