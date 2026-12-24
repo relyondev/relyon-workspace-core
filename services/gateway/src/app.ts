@@ -5,6 +5,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { createActivity } from './activity.js';
 import { SCOPES, allows, createAuth, type Actor, type Scope } from './auth.js';
+import { blueprintRows, buildBlueprint } from './blueprint.js';
 import { BRAIN_ROOTS, createBrain } from './brain.js';
 import { judgeConnections } from './connections.js';
 import type { Db } from './db.js';
@@ -274,6 +275,13 @@ export function createApp(opts: { db: Db; ownerPassword: string; secretsKey: Buf
     await owner(c);
     const [secrets, mods, sessions, hosts] = await Promise.all([vault.list(), modules.list(), runtime.list(), machines.list()]);
     return c.json({ connections: judgeConnections({ secrets, modules: mods, sessions, machines: hosts }) });
+  });
+
+  // Blueprint: peta dari data yang sudah tercatat. Hanya pemilik, karena memuat nama client, project, dan machine.
+  app.get('/api/v1/blueprint', async (c) => {
+    await owner(c);
+    const [secrets, mods, sessions, hosts, telegram, rows] = await Promise.all([vault.list(), modules.list(), runtime.list(), machines.list(), notify.status(), blueprintRows(db)]);
+    return c.json(buildBlueprint({ ...rows, connections: judgeConnections({ secrets, modules: mods, sessions, machines: hosts }), modules: mods, sessions, telegram }));
   });
 
   // Memory bersama: client dengan scope memory hanya melihat catatan yang lolos aturan simpan.

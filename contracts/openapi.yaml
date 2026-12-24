@@ -134,6 +134,8 @@ paths:
   /api/v1/memory/saves/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     delete: { description: Pemilik saja. Menghapus catatan ini dari Hindsight secara permanen, responses: { '200': { $ref: '#/components/responses/Ok' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } } }
+  /api/v1/blueprint:
+    get: { description: Pemilik saja. Peta Workspace yang disusun dari data tercatat saat diminta, responses: { '200': { description: Peta, content: { application/json: { schema: { $ref: '#/components/schemas/Blueprint' } } } }, '403': { $ref: '#/components/responses/Error' } } }
   /api/v1/notify:
     get: { description: Pemilik saja. Keadaan notifikasi Telegram. Token bot tidak pernah dikirim, responses: { '200': { description: Keadaan, content: { application/json: { schema: { $ref: '#/components/schemas/NotifyStatus' } } } }, '403': { $ref: '#/components/responses/Error' } } }
     patch:
@@ -593,6 +595,26 @@ components:
       additionalProperties: false
       required: [id, task_id, by, project, kind, document_id, status, reason, at, text]
       properties: { id: { type: string }, task_id: { type: [string, 'null'] }, by: { type: string }, project: { type: string }, kind: { type: string, enum: [keputusan, fakta] }, document_id: { type: [string, 'null'] }, status: { type: string, enum: [saved, rejected, failed, deleted] }, reason: { type: string, description: Alasan tanpa potongan teks yang ditolak }, at: { type: string }, text: { type: [string, 'null'] } }
+    Blueprint:
+      type: object
+      additionalProperties: false
+      required: [nodes, edges, hidden]
+      properties:
+        nodes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, kind, label, status, detail, href]
+            properties:
+              id: { type: string }
+              kind: { type: string, enum: [workspace, client, automation, module, service, machine, agent, project] }
+              label: { type: string }
+              status: { type: [string, 'null'], enum: ['connected', 'unverified', 'degraded', 'disconnected', 'not_configured', 'disabled', null] }
+              detail: { type: [string, 'null'] }
+              href: { type: string }
+        edges: { type: array, items: { type: object, additionalProperties: false, required: [from, to, reason], properties: { from: { type: string }, to: { type: string }, reason: { type: string } } } }
+        hidden: { type: integer, description: Project dan client yang tidak ikut tampil karena terlalu banyak }
     NotifyKind: { type: string, enum: [waiting, secret, failed, done] }
     NotifyStatus:
       type: object

@@ -1169,6 +1169,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/blueprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pemilik saja. Peta Workspace yang disusun dari data tercatat saat diminta */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Peta */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Blueprint"];
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notify": {
         parameters: {
             query?: never;
@@ -4725,6 +4762,25 @@ export interface components {
             reason: string;
             at: string;
             text: string | null;
+        };
+        Blueprint: {
+            nodes: {
+                id: string;
+                /** @enum {string} */
+                kind: "workspace" | "client" | "automation" | "module" | "service" | "machine" | "agent" | "project";
+                label: string;
+                /** @enum {string|null} */
+                status: "connected" | "unverified" | "degraded" | "disconnected" | "not_configured" | "disabled" | null;
+                detail: string | null;
+                href: string;
+            }[];
+            edges: {
+                from: string;
+                to: string;
+                reason: string;
+            }[];
+            /** @description Project dan client yang tidak ikut tampil karena terlalu banyak */
+            hidden: number;
         };
         /** @enum {string} */
         NotifyKind: "waiting" | "secret" | "failed" | "done";

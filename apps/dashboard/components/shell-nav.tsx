@@ -16,7 +16,7 @@ export const MENU = [
   { href: '/agent-os', label: 'Agent OS', icon: icon('M12 3v5M12 8a2 2 0 100 4 2 2 0 000-4zM10.5 11.5L6 16M13.5 11.5L18 16M6 16a2 2 0 100 4 2 2 0 000-4zM18 16a2 2 0 100 4 2 2 0 000-4z') },
   { href: '/agent-worker', label: 'Agent Worker', icon: icon('M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01M2 13h3M19 13h3') },
 ];
-export const TABS = [['/', 'Ringkasan'], ['/tasks', 'Task'], ['/chats', 'Percakapan'], ['/wizard', 'Wizard'], ['/schedules', 'Jadwal'], ['/workflows', 'Alur'], ['/modules', 'Modul'], ['/connections', 'Koneksi'], ['/usage', 'Pemakaian'], ['/notifications', 'Notifikasi'], ['/activity', 'Aktivitas'], ['/access', 'Akses']] as const;
+export const TABS = [['/', 'Ringkasan'], ['/blueprint', 'Blueprint'], ['/tasks', 'Task'], ['/chats', 'Percakapan'], ['/wizard', 'Wizard'], ['/schedules', 'Jadwal'], ['/workflows', 'Alur'], ['/modules', 'Modul'], ['/connections', 'Koneksi'], ['/usage', 'Pemakaian'], ['/notifications', 'Notifikasi'], ['/activity', 'Aktivitas'], ['/access', 'Akses']] as const;
 
 
 const TAB_ICON = icon('M4 6h16M4 12h16M4 18h10');
@@ -24,6 +24,7 @@ export const DESTINATIONS: { href: string; label: string; icon: React.ReactNode;
   ...MENU, ...CORE,
   { href: '/memory/graph', label: 'Graf pengetahuan', icon: TAB_ICON, words: 'knowledge visualizer hubungan catatan' }, { href: '/memory/files', label: 'Brain Files', icon: TAB_ICON, words: 'folder pengetahuan project library' }, { href: '/memory/saves', label: 'Simpanan agent', icon: TAB_ICON, words: 'memory bersama ingat keputusan fakta' }, { href: '/memory/drift', label: 'Drift', icon: TAB_ICON, words: 'catatan bertentangan konflik memory' },
   { href: '/tasks', label: 'Task', icon: TAB_ICON, words: 'inbox kerja' }, { href: '/wizard', label: 'Wizard', icon: TAB_ICON, words: 'rencana pecah permintaan jadi task' }, { href: '/chats', label: 'Percakapan', icon: TAB_ICON, words: 'chat obrolan kirim semua agent balasan' }, { href: '/schedules', label: 'Jadwal', icon: TAB_ICON, words: 'cron otomatis rutin' }, { href: '/workflows', label: 'Alur', icon: TAB_ICON, words: 'workflow workflows langkah otomatis kanvas pipeline' }, { href: '/modules', label: 'Modul', icon: TAB_ICON, words: 'module' }, { href: '/connections', label: 'Koneksi', icon: TAB_ICON, words: 'connections status token harness login putus hindsight github hostinger' },
+  { href: '/blueprint', label: 'Blueprint', icon: TAB_ICON, words: 'peta sistem agent server project hubungan' },
   { href: '/notifications', label: 'Notifikasi', icon: TAB_ICON, words: 'telegram hp kabar bot pesan' },
   { href: '/usage', label: 'Pemakaian', icon: TAB_ICON, words: 'usage token biaya model claude codex' }, { href: '/activity', label: 'Aktivitas', icon: TAB_ICON, words: 'log riwayat' }, { href: '/access', label: 'Akses harness', icon: TAB_ICON, words: 'token mcp keluar logout' },
 ];

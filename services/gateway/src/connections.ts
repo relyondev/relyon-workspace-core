@@ -38,7 +38,7 @@ const HARNESS: Record<Agent, { label: string; login: string }> = {
  */
 export const NOT_LOGGED_IN = 'Belum login';
 
-const MODULE_STATUS: Record<ModuleStatus, ConnectionStatus> = {
+export const MODULE_STATUS: Record<ModuleStatus, ConnectionStatus> = {
   online: 'connected', degraded: 'degraded', offline: 'disconnected', disabled: 'disabled', not_installed: 'not_configured',
 };
 const MACHINE_STATUS = { online: 'connected', offline: 'disconnected', untrusted: 'degraded', unchecked: 'unverified' } as const;

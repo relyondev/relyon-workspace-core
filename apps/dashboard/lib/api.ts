@@ -38,6 +38,7 @@ export type Fact = Schemas['Fact'];
 export type FactSource = Schemas['FactSource'];
 export type MemoryGraph = Schemas['MemoryGraph'];
 export type Drift = Schemas['Drift'];
+export type Blueprint = Schemas['Blueprint'];
 export type NotifyStatus = Schemas['NotifyStatus'];
 export type NoteAccess = Schemas['NoteAccess'];
 export type NotePageText = Schemas['NotePageText'];
